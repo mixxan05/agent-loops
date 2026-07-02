@@ -1,0 +1,9 @@
+# Demo-Läufe (werden von demo/setup-demo.ps1 frisch erzeugt)
+demo-run/
+
+# Loop-Laufzeitzustand (falls das Toolkit-Repo selbst mal einen Loop bekommt)
+loop/state/
+
+# Betriebssystem
+Thumbs.db
+.DS_Store
