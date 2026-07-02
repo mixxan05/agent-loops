@@ -1,0 +1,2 @@
+# Agent Loop — Laufzeitzustand ist lokal (enthält u. a. den An/Aus-Schalter)
+loop/state/

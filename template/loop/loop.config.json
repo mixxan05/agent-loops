@@ -1,0 +1,17 @@
+{
+  "agent": "claude-code",
+  "maxAttemptsPerTask": 3,
+  "maxIterationsPerRun": 20,
+  "agentTimeoutMinutes": 30,
+  "verifierEnabled": true,
+  "verifierAgent": "",
+  "agents": {
+    "claude-code": { "cmd": "claude -p \"{PROMPT_TEXT}\" --permission-mode acceptEdits --max-turns 80" },
+    "codex": { "cmd": "codex exec --full-auto \"{PROMPT_TEXT}\"" },
+    "cursor": { "cmd": "cursor-agent -p \"{PROMPT_TEXT}\" --force" },
+    "kimi": { "cmd": "kimi --prompt \"{PROMPT_TEXT}\"", "_hinweis": "Flags bitte gegen die installierte KimiCode-Version prüfen (kimi --help)" },
+    "mock": { "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{LOOP_DIR}/mock-agent.ps1\" -PromptFile \"{PROMPT_FILE}\" -ProjectDir \"{PROJECT_DIR}\"" },
+    "custom": { "cmd": "", "_hinweis": "Beliebige Agent-CLI eintragen. Platzhalter: {PROMPT_FILE} {PROMPT_TEXT} {PROJECT_DIR} {LOOP_DIR}" }
+  },
+  "_format": "Bitte einen Key pro Zeile lassen und cmd einzeilig halten — der Bash-Runner parst dieses Format zeilenbasiert."
+}
