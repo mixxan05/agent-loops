@@ -1,113 +1,281 @@
-# Agent Loop — Toolkit
+# Agent Loop
 
-Du schreibst Tasks und Qualitätskriterien, der Loop erledigt den Rest: Ein
-deterministischer **Runner** startet pro Task einen frischen **Worker-Agenten**,
-prüft dessen Arbeit selbst mit harten **Gates** (Tests/Lint/Build), lässt einen
-unabhängigen **Verifier-Agenten** den Diff adversarial prüfen und schreibt bei
-Fehlern präzises **Feedback** zurück in die Task — bis sie sitzt oder nach 3
-Versuchen an dich **eskaliert**. Du auditierst nicht mehr jeden Output, sondern
-nur noch Eskalationen, Commits und die Loop-Definition selbst.
+> Stop auditing every AI agent output. Define tasks and quality gates once — a deterministic loop orchestrates worker and verifier agents until the work is proven correct or escalated to you.
 
-Funktioniert nativ mit **Claude Code** und generisch mit **jeder Agent-CLI**
-(Codex, Cursor, Kimi, …) — gleiche Dateien, gleiches Protokoll, austauschbarer
-Agent.
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue.svg)](#installation)
+[![PowerShell 5.1+](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE.svg)](#requirements)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-## Der Schalter (wichtigste Eigenschaft)
+**🇩🇪 [Deutsche Version dieser Anleitung → README.de.md](README.de.md)**
 
-**Der Loop ist standardmäßig AUS und beeinflusst deine normale Arbeit in
-keiner Weise.**
+Works natively with **Claude Code** and generically with **any agent CLI** (OpenAI Codex, Cursor, Kimi, custom) — same files, same protocol, swappable agent. IDE-only agents (e.g. Antigravity) are supported through a semi-automatic manual mode.
 
-| Aktion | Windows (Doppelklick) | macOS/Linux |
-|---|---|---|
-| Einschalten | `loop\loop-on.cmd` | `loop/loop-on.sh` |
-| Ausschalten | `loop\loop-off.cmd` | `loop/loop-off.sh` |
+---
 
-Technisch: Existiert `loop/state/loop.enabled`, ist der Loop AN — fehlt die
-Datei, ist er AUS. **Alle** Komponenten (Runner, Claude-Code-Stop-Hook,
-AGENTS.md-Protokoll) prüfen genau diese eine Datei zuerst. Bei AUS verweigert
-der Runner den Start und der Stop-Hook ist ein No-Op.
+## Table of Contents
 
-## Quickstart
+- [The Problem](#the-problem)
+- [How It Works](#how-it-works)
+- [The Switch — On/Off by Design](#the-switch--onoff-by-design)
+- [Quickstart (Token-Free Demo)](#quickstart-token-free-demo)
+- [Install Into Your Project](#install-into-your-project)
+- [Agent Presets](#agent-presets)
+- [Configuration Reference](#configuration-reference)
+- [File Layout](#file-layout)
+- [Claude Code Native Integration](#claude-code-native-integration)
+- [Writing Good Tasks and Gates](#writing-good-tasks-and-gates)
+- [Language Note](#language-note)
+- [Limitations (Honest Ones)](#limitations-honest-ones)
+- [FAQ](#faq)
+- [Project Documentation](#project-documentation)
+- [Contributing & License](#contributing--license)
 
-```powershell
-# 1. In dein Projekt installieren (Projekt muss ein Git-Repo sein)
-.\install.ps1 -Target C:\pfad\zu\deinem\projekt -Agent claude-code
+---
 
-# 2. Einmalig: Gates befüllen (dein "Definition of Done")
-#    <projekt>\loop\gates.ps1  (+ gates.sh)  — Tests, Lint, Build …
-#    Anleitung: <projekt>\loop\GATES.md
+## The Problem
 
-# 3. Tasks schreiben: <projekt>\loop\tasks\todo.md
-#    (präzises Ziel, prüfbare Akzeptanz, enger Scope)
+If you run several coding agents in parallel, **you** become the bottleneck: every output needs your review, every session needs your orchestration. Agent Loop inverts this:
 
-# 4. Einschalten und laufen lassen
-<projekt>\loop\loop-on.cmd
-powershell -NoProfile -ExecutionPolicy Bypass -File <projekt>\loop\run-loop.ps1 -ProjectDir <projekt>
+| Today | With Agent Loop |
+|---|---|
+| You orchestrate every agent session | A deterministic runner orchestrates worker + verifier agents |
+| You review every diff by hand | Hard gates (tests/lint/build) + an adversarial AI verifier review first |
+| Failures land on your desk immediately | Failures produce precise feedback and automatic retries (max. 3) |
+| Your attention scales linearly with agents | You only review **escalations, commits, and the loop definition itself** |
+
+The core principle: **loop logic lives in scripts (deterministic), intelligence lives in prompts, state lives in Git and Markdown files.** No daemon, no database, no dashboard — you can read the entire system in ten minutes.
+
+## How It Works
+
+```mermaid
+flowchart TD
+    A[Runner picks topmost open task<br/>from loop/tasks/todo.md] --> B[Worker agent - fresh context:<br/>implement, run gates, commit, mark done]
+    B --> C{Runner re-runs gates itself<br/>tests / lint / build}
+    C -- red --> F[Write feedback into the task<br/>attempt counter +1]
+    C -- green --> D[Runner generates diff since<br/>last verified commit]
+    D --> E{Independent verifier agent<br/>tries to REFUTE correctness<br/>VERDICT: PASS / FAIL}
+    E -- PASS --> G[Task verified ✓<br/>log to done.md, advance SHA]
+    E -- FAIL / missing verdict --> F
+    F --> H{3 failed attempts?}
+    H -- no --> A
+    H -- yes --> I[Escalate to human:<br/>loop/state/escalations.md]
+    G --> A
+    I --> A
 ```
 
-Danach: `loop\tasks\done.md` (verifiziert erledigt), `loop\state\escalations.md`
-(deine Inbox), `git log` (die Arbeit). Bash-Pendants: `install.sh`,
-`loop/run-loop.sh --project-dir <projekt>`.
+Key safety properties:
 
-**Erst ausprobieren?** `.\demo\setup-demo.ps1 -Force` baut eine komplette,
-tokenfreie Demo mit Mock-Agent — siehe [demo/README.md](demo/README.md).
+- **The runner trusts no one.** It re-runs the gates itself after every agent run, keeps the attempt counter in `loop/state/` (agents must not touch it), and treats an empty diff or an unset task status as a failed attempt.
+- **Fail-closed everywhere.** Missing or malformed verifier verdict = FAIL. Crashing gates = red. Hanging agent CLI = timeout = failed attempt.
+- **Fresh context per attempt.** Every worker/verifier call is a new headless agent session; all state lives in the repo, not in a chat window.
+- **Hard safety nets.** `maxAttemptsPerTask` (default 3), `maxIterationsPerRun` (default 20) and `agentTimeoutMinutes` (default 30) prevent runaway token burn.
 
-## Agent-Presets (`loop/loop.config.json`)
+## The Switch — On/Off by Design
 
-| Preset | Befehl | Anmerkung |
+**The loop is OFF by default and never interferes with your normal work.**
+
+| Action | Windows (double-click) | macOS / Linux |
 |---|---|---|
-| `claude-code` | `claude -p … --permission-mode acceptEdits` | volle Integration: Stop-Hook erzwingt grüne Gates, Subagent `loop-verifier` |
-| `codex` | `codex exec --full-auto …` | headless |
-| `cursor` | `cursor-agent -p … --force` | headless |
-| `kimi` | `kimi --prompt …` | **Flags gegen deine installierte Version prüfen** (`kimi --help`) und ggf. im Preset anpassen |
-| `mock` | Demo-Drehbuch | tokenfreier E2E-Test |
-| `custom` | frei | jede zukünftige CLI — Platzhalter: `{PROMPT_FILE}` `{PROMPT_TEXT}` `{PROJECT_DIR}` `{LOOP_DIR}` |
+| Turn ON | `loop\loop-on.cmd` | `loop/loop-on.sh` |
+| Turn OFF | `loop\loop-off.cmd` | `loop/loop-off.sh` |
 
-Worker und Verifier laufen als **getrennte Aufrufe mit frischem Kontext** —
-der Verifier kann ein anderes Preset sein (`verifierAgent`), z. B. Codex
-implementiert, Claude verifiziert.
+There is exactly **one source of truth**: the flag file `loop/state/loop.enabled`. Exists → ON. Missing → OFF. Every component checks this file first:
 
-**Antigravity & andere IDEs ohne Headless-CLI:** Der Installer legt eine
-`AGENTS.md` an (lesen Antigravity, Codex, Cursor, Kimi u. a.), die das
-Loop-Protokoll samt Schalter-Regel erklärt. Zusätzlich gibt es
-`run-loop.ps1 -Manual`: Der Runner zeigt dir den fertigen Prompt zum Einfügen
-in die IDE und übernimmt danach trotzdem Gates, Verifier, Feedback und
-Eskalation — halbautomatisch, gleiche Qualitätssicherung.
+- The **runner** refuses to start when OFF (exit code 3).
+- The **Claude Code stop hook** is a no-op when OFF — it will never block a regular interactive session.
+- The **`AGENTS.md` protocol section** tells IDE agents to ignore `loop/` entirely when OFF.
 
-## Wie eine Iteration abläuft
+`loop/state/` is gitignored — the switch is a local, per-machine property and never travels with the repo.
 
-1. Runner nimmt die oberste offene Task aus `loop/tasks/todo.md`
-2. Worker-Agent (frischer Kontext) implementiert, macht Gates grün, committet, hakt ab
-3. Runner committet Reste, führt die **Gates selbst nochmal aus** (vertraut niemandem)
-4. Runner erzeugt den Diff seit dem letzten verifizierten Stand
-5. Verifier-Agent prüft adversarial → `VERDICT: PASS|FAIL` (fehlt/kaputt = FAIL, **fail-closed**)
-6. PASS → verifiziert, nächste Task | FAIL → Feedback in die Task, neuer Versuch
-7. 3 Fehlversuche → **Eskalation** an dich; Iterations-Limit + Timeout als Sicherheitsnetze
+## Quickstart (Token-Free Demo)
 
-## Grenzen (ehrlich)
+The demo plays the entire loop with a scripted **mock agent** — no API keys, no cost:
 
-- **Die Gates sind der Hebel.** Leere Gates = kein Schutz; der Loop ist so gut wie deine Checks. Rutscht ein Fehlertyp durch: Gate oder Lesson (`loop/tasks/lessons.md`) ergänzen — so wird der Loop über Zeit besser.
-- **Git ist Pflicht** (Diffs, Checkpoints). Empfehlung: Loop auf eigenem Branch laufen lassen — auch eskalierte Versuche hinterlassen Commits.
-- **Ein Loop pro Repo/Worktree.** Parallelität über mehrere Git-Worktrees, nicht über zwei Runner im selben Verzeichnis.
-- **Tokenkosten:** Frischer Kontext pro Versuch + Verifier ≈ grob doppelte Tokens pro Task — dafür fast null Aufmerksamkeit von dir.
-- Architektur- und Produktentscheidungen bleiben bei dir; der Verifier ersetzt kein finales menschliches Review vor einem Release.
+```powershell
+# 1. Build a fresh demo project (also exercises the installer)
+.\demo\setup-demo.ps1 -Force
+
+# 2. Turn the loop on (one click / one command)
+.\demo-run\loop\loop-on.cmd
+
+# 3. Run the loop
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1 -ProjectDir .\demo-run
+```
+
+Expected outcome (6 iterations):
+
+```
+T-001  ✓ solved correctly        → gates green → verifier PASS → verified
+T-002  ✗ violates a convention   → gate FAIL → feedback → retry → verified
+T-003  ✓ gates green, but wrong  → verifier FAIL ×3 → escalated to you
+```
+
+Then inspect `demo-run/loop/tasks/done.md` (verified work), `demo-run/loop/state/escalations.md` (your inbox) and `git -C demo-run log --oneline` (the agent's commits). Details: [demo/README.md](demo/README.md).
+
+## Install Into Your Project
+
+**Requirements:** Git repository with at least one commit. Windows PowerShell 5.1+ (or PowerShell 7) — or Bash on macOS/Linux/Git-Bash.
+
+```powershell
+# Windows
+.\install.ps1 -Target C:\path\to\your\project -Agent claude-code
+```
+
+```bash
+# macOS / Linux / Git-Bash
+./install.sh --target /path/to/your/project --agent claude-code
+```
+
+The installer is deliberately conservative: it **never overwrites** existing files (aborts if `loop/` exists), appends marker-delimited sections to `AGENTS.md`/`CLAUDE.md`, backs up `.claude/settings.json` before merging, and leaves the loop **OFF**.
+
+After installing, do the two things that make the loop worth anything:
+
+1. **Fill your gates** — `loop/gates.ps1` and `loop/gates.sh` (tests, type-check, lint, build; see `loop/GATES.md`). *The loop is exactly as good as these checks.*
+2. **Write tasks** — `loop/tasks/todo.md` with a precise goal, verifiable acceptance criteria and a tight scope per task.
+
+Then: turn on, run, and review only what escalates.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File <project>\loop\run-loop.ps1 -ProjectDir <project>
+# or:  bash <project>/loop/run-loop.sh --project-dir <project>
+```
+
+## Agent Presets
+
+The agent is pure configuration in `loop/loop.config.json` — switching tools means changing one string:
+
+| Preset | Command template | Notes |
+|---|---|---|
+| `claude-code` | `claude -p "{PROMPT_TEXT}" --permission-mode acceptEdits --max-turns 80` | Full native integration (stop hook, verifier subagent) |
+| `codex` | `codex exec --full-auto "{PROMPT_TEXT}"` | OpenAI Codex CLI, headless |
+| `cursor` | `cursor-agent -p "{PROMPT_TEXT}" --force` | Cursor CLI, headless |
+| `kimi` | `kimi --prompt "{PROMPT_TEXT}"` | **Verify flags against your installed version** (`kimi --help`) |
+| `mock` | scripted demo agent | Token-free end-to-end testing |
+| `custom` | anything | Any current or future CLI |
+
+Placeholders available in command templates: `{PROMPT_FILE}`, `{PROMPT_TEXT}` (quote-escaped), `{PROJECT_DIR}`, `{LOOP_DIR}`.
+
+**Mixed fleets are supported:** worker and verifier run as separate fresh calls and can use different presets (`verifierAgent`) — e.g. Codex implements, Claude verifies.
+
+**IDE-only agents (Antigravity & friends):** two mechanisms cover tools without a reliable headless CLI:
+
+1. The installer writes an **`AGENTS.md`** section (read by Antigravity, Codex, Cursor, Kimi and others) that explains the loop protocol including the on/off rule.
+2. **Manual mode** — `run-loop.ps1 -Manual` (or `--manual`) shows you the exact prompt to paste into your IDE, waits, and then still runs gates, verifier, feedback and escalation automatically. Semi-automatic, same quality guarantees.
+
+## Configuration Reference
+
+`loop/loop.config.json`:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `agent` | `claude-code` | Active preset from `agents` |
+| `maxAttemptsPerTask` | `3` | Failed attempts before a task escalates |
+| `maxIterationsPerRun` | `20` | Hard cap per runner invocation (runaway protection) |
+| `agentTimeoutMinutes` | `30` | Per-call timeout; a hung CLI is killed and counted as a failed attempt |
+| `verifierEnabled` | `true` | Adversarial AI review after green gates |
+| `verifierAgent` | `""` | Different preset for the verifier (empty = same as worker) |
+| `agents.<name>.cmd` | — | Command template with placeholders (keep single-line — the Bash runner parses line-based) |
+
+Runner exit codes: `0` done · `2` iteration limit · `3` loop is OFF · `4` no Git repo · `5` config/protocol error.
+
+## File Layout
+
+After installation, everything lives under `<project>/loop/`:
+
+```
+loop/
+├── PROMPT.md            # Standing worker instructions (the "job description")
+├── VERIFIER.md          # Adversarial review instructions
+├── PROMPT.en.md         # English variants — swap in if you prefer
+├── VERIFIER.en.md       #   (copy over PROMPT.md / VERIFIER.md)
+├── GATES.md             # Human-readable definition of done
+├── gates.ps1 / gates.sh # Hard checks: exit 0 = green (fill per project!)
+├── loop.config.json     # Presets and limits
+├── run-loop.ps1 / .sh   # The runner (self-contained copy)
+├── stop-gate.ps1        # Claude Code stop hook (with -Agent claude-code)
+├── loop-on/off.cmd/.sh  # The switch
+├── tasks/
+│   ├── todo.md          # Backlog: task blocks with goal/acceptance/scope
+│   ├── done.md          # Log of verified tasks (ID | title | SHA | date)
+│   └── lessons.md       # Rules learned from failures (self-improvement)
+└── state/               # gitignored runtime state: the on/off flag,
+                         # attempt counters, verdicts, diffs, escalations, logs
+```
+
+Task block format (parsed strictly by the runner):
+
+```markdown
+## T-001: Short title [status: open] [critical: no]
+**Ziel:** What should be achieved (one testable statement).
+**Akzeptanz:**
+- [ ] verifiable criterion
+**Scope:** Which files/directories may be touched.
+```
+
+Status values: `open | in-progress | done | escalated`. The runner injects `**Feedback Versuch N (Quelle: gates|verifier|runner):**` blocks on failures — the next attempt reads them automatically.
+
+## Claude Code Native Integration
+
+With `-Agent claude-code` the installer adds two things the generic runner cannot provide:
+
+- **Stop hook** (`loop/stop-gate.ps1`, registered in `.claude/settings.json`): Claude Code *cannot end a session* while the gates are red (hook exit code 2 blocks the stop). Checks the on/off flag first — a no-op when the loop is OFF — and respects `stop_hook_active` to prevent infinite blocking.
+- **Verifier subagent** (`.claude/agents/loop-verifier.md`): adversarial reviewer available in interactive sessions too ("use loop-verifier on the last diff").
+
+## Writing Good Tasks and Gates
+
+The two levers that decide everything:
+
+**Gates** (`loop/gates.ps1|sh`): stateless, project-wide, must be green on a fresh install. Tests, type checks, linters, builds, project rules ("no secrets in configs"). When a defect class slips through the loop, don't just fix the instance — **add a gate or a lesson** so the whole class can never pass again. That's how the loop improves over time.
+
+**Tasks**: one clear goal, acceptance criteria a machine or a strict reviewer can check, tight scope. Ambiguity is the number-one cause of bad agent output. Order matters: the runner always picks the topmost open task.
+
+**Recommended:** run the loop on a dedicated branch — escalated tasks leave their WIP commits in history (by design, for debuggability).
+
+## Language Note
+
+This project is **German-first**: the default prompts, runner messages and inline docs are written in German (with proper umlauts — a deliberate choice, see the maintainer's conventions). This does not limit functionality: all major LLMs follow German instructions reliably.
+
+For international use, **English prompt variants ship with every installation**: `loop/PROMPT.en.md` and `loop/VERIFIER.en.md` — copy them over `loop/PROMPT.md` / `loop/VERIFIER.md` and you have an English-instructed loop. English runner messages are on the roadmap; PRs welcome ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## Limitations (Honest Ones)
+
+- **The gates are the bottleneck.** Empty gates = no protection = you're automating the production of plausible-looking garbage. Invest here first.
+- **Git is mandatory** (diffs for the verifier, commits as checkpoints).
+- **One loop per repo/worktree.** Parallelism = multiple worktrees, not multiple runners in one directory.
+- **Token cost:** fresh context per attempt plus a verifier call ≈ roughly 2× tokens per task — in exchange for near-zero attention cost.
+- **Not a release gate.** The verifier catches a lot; it does not replace a final human review for architecture, product and security-critical decisions.
+- The `kimi` preset ships as a sensible guess — verify the flags against your installed Kimi CLI version.
 
 ## FAQ
 
-**Blockiert der Stop-Hook meine normale Claude-Code-Arbeit?**
-Nein. Er prüft zuerst `loop/state/loop.enabled` — bei AUS (Standard) beendet er
-sich sofort mit Exit 0. Zusätzlich respektiert er `stop_hook_active` (keine
-Endlos-Blockade).
+**Does the stop hook block my normal Claude Code work?**
+No. It checks `loop/state/loop.enabled` first and exits 0 immediately when the loop is OFF (the default).
 
-**Was, wenn der Agent behauptet, fertig zu sein, es aber nicht ist?**
-Der Runner wertet den Task-Status, führt die Gates selbst aus und lässt den
-Diff unabhängig verifizieren. Leerer Diff, roter Gate-Lauf oder fehlendes
-Verdict = Fehlversuch. Der Versuchszähler liegt in `loop/state/` — der Agent
-darf ihn laut Protokoll nicht anfassen, und nur der Runner schreibt ihn.
+**What if the agent claims "done" but isn't?**
+The runner checks the task status, re-runs the gates itself, and has the diff independently verified. Empty diff, red gates or a missing verdict = failed attempt. Only the runner writes the attempt counter.
 
-**Wie wechsle ich das Agent-Tool?**
-`"agent"` in `loop/loop.config.json` umstellen — sonst ändert sich nichts.
+**How do I switch agent tools?**
+Change `"agent"` in `loop/loop.config.json`. Nothing else.
 
-**Wie stoppe ich einen laufenden Loop?**
-`Strg+C` im Runner-Fenster; danach `loop-off.cmd`. Der Zustand liegt in Git +
-`loop/`-Dateien, nichts geht verloren.
+**How do I stop a running loop?**
+`Ctrl+C` in the runner window, then `loop-off`. All state lives in Git and `loop/` files — nothing is lost, the next run continues where it stopped.
+
+**Windows quirks?**
+All `.ps1` files ship UTF-8 *with* BOM (required by Windows PowerShell 5.1 for non-ASCII text); Markdown/JSON ship UTF-8 without BOM. Line endings are enforced via [.gitattributes](.gitattributes). See [tasks/lessons.md](tasks/lessons.md) for the war stories.
+
+## Project Documentation
+
+This toolkit was built spec-first; both documents live in the repo:
+
+- **Design spec:** [docs/superpowers/specs/2026-07-02-agent-loop-toolkit-design.md](docs/superpowers/specs/2026-07-02-agent-loop-toolkit-design.md)
+- **Implementation plan (with all contracts):** [docs/superpowers/plans/2026-07-02-agent-loop-toolkit.md](docs/superpowers/plans/2026-07-02-agent-loop-toolkit.md)
+- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+
+The end-to-end acceptance criteria (off-path, happy path, gate feedback loop, verifier escalation, fail-closed verdict handling) were all executed against the mock demo before the first release.
+
+## Contributing & License
+
+Contributions are welcome — especially English runner messages, additional agent presets and gate recipes for common stacks. Please read [CONTRIBUTING.md](CONTRIBUTING.md) (includes the demo-as-test-suite workflow and Windows encoding rules).
+
+Licensed under the [MIT License](LICENSE).
