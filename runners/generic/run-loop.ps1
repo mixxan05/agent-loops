@@ -1,0 +1,329 @@
+﻿# =====================================================================
+#  Agent Loop — Generischer Runner (PowerShell, Windows-primär)
+#
+#  Orchestriert Worker- und Verifier-Agenten über das dateibasierte
+#  Loop-Protokoll (loop/). Der Agent ist reine Konfiguration
+#  (loop/loop.config.json) — Claude Code, Codex, Cursor, Kimi, Mock
+#  oder jede andere CLI.
+#
+#  Exit-Codes: 0 = fertig | 2 = Iterationslimit | 3 = Loop ist AUS
+#              4 = kein Git-Repo | 5 = Konfigurations-/Protokollfehler
+# =====================================================================
+param(
+    [string]$ProjectDir = "",
+    [string]$Agent = "",
+    [int]$MaxIterations = 0,
+    [switch]$Manual
+)
+
+$ErrorActionPreference = "Stop"
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+if ([string]::IsNullOrWhiteSpace($ProjectDir)) { $ProjectDir = (Get-Location).Path }
+$ProjectDir = (Resolve-Path $ProjectDir).Path
+$LoopDir   = Join-Path $ProjectDir "loop"
+$StateDir  = Join-Path $LoopDir "state"
+$TodoPath  = Join-Path $LoopDir "tasks\todo.md"
+$DonePath  = Join-Path $LoopDir "tasks\done.md"
+
+# ---------------------------------------------------------------- Helfer
+function Read-Utf8([string]$Path)  { return [System.IO.File]::ReadAllText($Path, $Utf8NoBom) }
+function Write-Utf8([string]$Path, [string]$Text) { [System.IO.File]::WriteAllText($Path, $Text, $Utf8NoBom) }
+function Append-Utf8([string]$Path, [string]$Text) {
+    $alt = ""
+    if (Test-Path $Path) { $alt = Read-Utf8 $Path }
+    Write-Utf8 $Path ($alt + $Text)
+}
+
+function Read-LoopConfig([string]$Dir) {
+    $cfgPath = Join-Path $Dir "loop.config.json"
+    if (-not (Test-Path $cfgPath)) { throw "loop.config.json fehlt unter $Dir" }
+    $cfg = Read-Utf8 $cfgPath | ConvertFrom-Json
+    foreach ($feld in @("agent", "maxAttemptsPerTask", "maxIterationsPerRun", "agentTimeoutMinutes", "agents")) {
+        if ($null -eq $cfg.PSObject.Properties[$feld]) { throw "Pflichtfeld '$feld' fehlt in loop.config.json" }
+    }
+    return $cfg
+}
+
+function Get-NextTask([string]$Todo) {
+    $text = Read-Utf8 $Todo
+    $regex = [regex]'(?m)^##\s+(T-\d+):\s*(.+?)\s*\[status:\s*(open|in-progress|done|escalated)\]'
+    foreach ($m in $regex.Matches($text)) {
+        if ($m.Groups[3].Value -eq "open" -or $m.Groups[3].Value -eq "in-progress") {
+            return @{ Id = $m.Groups[1].Value; Title = $m.Groups[2].Value; Status = $m.Groups[3].Value }
+        }
+    }
+    return $null
+}
+
+function Get-TaskBlock([string]$Todo, [string]$Id) {
+    $text = Read-Utf8 $Todo
+    $start = [regex]::Match($text, "(?m)^##\s+" + [regex]::Escape($Id) + ":")
+    if (-not $start.Success) { return "" }
+    $rest = $text.Substring($start.Index + 1)
+    $next = [regex]::Match($rest, "(?m)^##\s+T-\d+:")
+    if ($next.Success) { return $text.Substring($start.Index, $next.Index + 1) }
+    return $text.Substring($start.Index)
+}
+
+function Set-TaskStatus([string]$Todo, [string]$Id, [string]$NewStatus) {
+    $text = Read-Utf8 $Todo
+    $pattern = "(?m)^(##\s+" + [regex]::Escape($Id) + ":\s*.+?\s*\[status:\s*)(open|in-progress|done|escalated)(\])"
+    $neu = [regex]::Replace($text, $pattern, ('${1}' + $NewStatus + '${3}'))
+    Write-Utf8 $Todo $neu
+}
+
+function Add-TaskFeedback([string]$Todo, [string]$Id, [int]$Versuch, [string]$Quelle, [string]$Text) {
+    if ($Text.Length -gt 4000) { $Text = $Text.Substring(0, 4000) + "`n... (gekürzt)" }
+    $eingerueckt = (($Text -split "`r?`n") | ForEach-Object { "  " + $_ }) -join "`n"
+    $feedback = "`n**Feedback Versuch $Versuch (Quelle: $Quelle):**`n$eingerueckt`n"
+    $inhalt = Read-Utf8 $Todo
+    $start = [regex]::Match($inhalt, "(?m)^##\s+" + [regex]::Escape($Id) + ":")
+    if (-not $start.Success) { return }
+    $rest = $inhalt.Substring($start.Index + 1)
+    $next = [regex]::Match($rest, "(?m)^##\s+T-\d+:")
+    if ($next.Success) { $pos = $start.Index + 1 + $next.Index } else { $pos = $inhalt.Length }
+    Write-Utf8 $Todo ($inhalt.Insert($pos, $feedback))
+}
+
+function Get-Attempts([string]$Pfad) {
+    $h = @{}
+    if (Test-Path $Pfad) {
+        $o = Read-Utf8 $Pfad | ConvertFrom-Json
+        foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = [int]$p.Value }
+    }
+    return $h
+}
+function Save-Attempts([string]$Pfad, [hashtable]$H) {
+    if ($H.Count -eq 0) { Write-Utf8 $Pfad "{}" } else { Write-Utf8 $Pfad (ConvertTo-Json $H) }
+}
+
+function Invoke-AgentCommand([string]$CmdTemplate, [string]$PromptPath, [int]$TimeoutMin, [string]$LogPath) {
+    $promptText = Read-Utf8 $PromptPath
+    $escaped = $promptText.Replace('"', '\"')
+    $cmd = $CmdTemplate.Replace("{PROMPT_FILE}", $PromptPath)
+    $cmd = $cmd.Replace("{PROMPT_TEXT}", $escaped)
+    $cmd = $cmd.Replace("{PROJECT_DIR}", $ProjectDir)
+    $cmd = $cmd.Replace("{LOOP_DIR}", $LoopDir)
+    $errPath = $LogPath + ".err"
+    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList ("/c " + $cmd) -WorkingDirectory $ProjectDir `
+        -NoNewWindow -PassThru -RedirectStandardOutput $LogPath -RedirectStandardError $errPath
+    $fertig = $proc.WaitForExit($TimeoutMin * 60 * 1000)
+    if (-not $fertig) {
+        try { $proc.Kill() } catch {}
+        return 124
+    }
+    return $proc.ExitCode
+}
+
+function Invoke-Gates {
+    $ps1 = Join-Path $LoopDir "gates.ps1"
+    if (-not (Test-Path $ps1)) { return @{ Ok = $false; Output = "loop/gates.ps1 fehlt (fail-closed: rot)." } }
+    $inner = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $ps1 + '" 2>&1'
+    $out = (cmd /c $inner) -join "`n"
+    return @{ Ok = ($LASTEXITCODE -eq 0); Output = $out }
+}
+
+function Get-Verdict {
+    $vPath = Join-Path $StateDir "verdict.md"
+    if (-not (Test-Path $vPath)) {
+        return @{ Pass = $false; Begruendung = "Verifier hat kein verdict.md geschrieben (fail-closed: FAIL)." }
+    }
+    $text = Read-Utf8 $vPath
+    $zeilen = $text -split "`r?`n" | Where-Object { $_.Trim() -ne "" }
+    if ($zeilen.Count -eq 0) {
+        return @{ Pass = $false; Begruendung = "verdict.md ist leer (fail-closed: FAIL)." }
+    }
+    $erste = @($zeilen)[0]
+    $m = [regex]::Match($erste, "^VERDICT:\s*(PASS|FAIL)", "IgnoreCase")
+    if (-not $m.Success) {
+        return @{ Pass = $false; Begruendung = "verdict.md ohne gültige VERDICT-Zeile (fail-closed: FAIL). Erste Zeile: $erste" }
+    }
+    $rest = (@($zeilen) | Select-Object -Skip 1) -join " "
+    return @{ Pass = ($m.Groups[1].Value.ToUpper() -eq "PASS"); Begruendung = $rest }
+}
+
+# Alle git-Aufrufe über cmd /c (merged stderr) — PS 5.1 wirft sonst bei
+# harmlosen stderr-Warnungen (CRLF etc.) unter ErrorActionPreference=Stop.
+function Invoke-Git([string]$ArgLine) {
+    $out = cmd /c ("git -C `"$ProjectDir`" $ArgLine 2>&1")
+    return @{ Code = $LASTEXITCODE; Out = (@($out) -join "`n") }
+}
+
+function Invoke-GitCommitAll([string]$Message) {
+    $status = (Invoke-Git "status --porcelain").Out
+    if ($status.Trim() -ne "") {
+        Invoke-Git "add -A" | Out-Null
+        Invoke-Git ("commit --quiet -m `"" + $Message + "`"") | Out-Null
+        return $true
+    }
+    return $false
+}
+
+function Invoke-ManualStep([string]$Rolle, [string]$PromptPath) {
+    Write-Output ""
+    Write-Output ">>> MANUELLER MODUS ($Rolle) — für IDEs ohne Headless-CLI (z. B. Antigravity):"
+    Write-Output ">>> 1. Öffne: $PromptPath"
+    Write-Output ">>> 2. Füge den Inhalt als Prompt in deine IDE ein und lass den Agenten arbeiten."
+    Write-Output ">>> 3. Wenn der Agent fertig ist, hier Enter drücken."
+    Read-Host "    Bereit?" | Out-Null
+    return 0
+}
+
+# ------------------------------------------------------------ Vorprüfungen
+if (-not (Test-Path (Join-Path $StateDir "loop.enabled"))) {
+    Write-Output "Agent Loop ist AUS (Standard). Aktivieren: loop\loop-on.cmd (oder loop-on.sh) — dann erneut starten."
+    exit 3
+}
+$probe = Invoke-Git "rev-parse HEAD"
+if ($probe.Code -ne 0) {
+    Write-Output "FEHLER: '$ProjectDir' ist kein Git-Repository mit mindestens einem Commit. Der Loop braucht Git (Diffs, Checkpoints)."
+    exit 4
+}
+try { $cfg = Read-LoopConfig $LoopDir } catch { Write-Output "FEHLER: $($_.Exception.Message)"; exit 5 }
+if (-not (Test-Path $TodoPath)) { Write-Output "FEHLER: $TodoPath fehlt."; exit 5 }
+
+$agentName = $cfg.agent
+if ($Agent -ne "") { $agentName = $Agent }
+$agentCfg = $cfg.agents.PSObject.Properties[$agentName]
+if ($null -eq $agentCfg -or [string]::IsNullOrWhiteSpace($agentCfg.Value.cmd)) {
+    if (-not $Manual) { Write-Output "FEHLER: Agent-Preset '$agentName' fehlt oder hat kein cmd (loop.config.json). Alternativ: -Manual verwenden."; exit 5 }
+}
+$verifierName = $agentName
+if ($cfg.PSObject.Properties["verifierAgent"] -and -not [string]::IsNullOrWhiteSpace($cfg.verifierAgent)) { $verifierName = $cfg.verifierAgent }
+$verifierCfg = $cfg.agents.PSObject.Properties[$verifierName]
+$verifierEnabled = $true
+if ($cfg.PSObject.Properties["verifierEnabled"]) { $verifierEnabled = [bool]$cfg.verifierEnabled }
+
+$maxIter = [int]$cfg.maxIterationsPerRun
+if ($MaxIterations -gt 0) { $maxIter = $MaxIterations }
+$maxAttempts = [int]$cfg.maxAttemptsPerTask
+$timeoutMin  = [int]$cfg.agentTimeoutMinutes
+
+$attemptsPath = Join-Path $StateDir "attempts.json"
+$shaPath      = Join-Path $StateDir "last-verified-sha"
+if (-not (Test-Path $shaPath)) {
+    Write-Utf8 $shaPath ((Invoke-Git "rev-parse HEAD").Out.Trim())
+}
+
+Write-Output "Agent Loop gestartet — Projekt: $ProjectDir | Agent: $agentName | Verifier: $(if ($verifierEnabled) { $verifierName } else { 'deaktiviert' }) | max. $maxIter Iterationen"
+
+# ------------------------------------------------------------ Hauptschleife
+$iteration = 0
+$erledigt = @(); $eskaliert = @()
+
+while ($true) {
+    $task = Get-NextTask $TodoPath
+    if ($null -eq $task) { break }
+
+    $iteration++
+    if ($iteration -gt $maxIter) {
+        Write-Output "ABBRUCH: Iterationslimit ($maxIter) erreicht — Sicherheitsnetz gegen Endlosschleifen."
+        exit 2
+    }
+
+    $attempts = Get-Attempts $attemptsPath
+    $versuch = 1
+    if ($attempts.ContainsKey($task.Id)) { $versuch = $attempts[$task.Id] + 1 }
+    Write-Output "[Iteration $iteration] $($task.Id) '$($task.Title)' — Versuch $versuch"
+
+    # --- Worker ---
+    Write-Utf8 (Join-Path $StateDir "current-task.txt") $task.Id
+    $promptPath = Join-Path $StateDir "current-prompt.md"
+    Write-Utf8 $promptPath (Read-Utf8 (Join-Path $LoopDir "PROMPT.md"))
+    $workerLog = Join-Path $StateDir "worker-output.log"
+    if ($Manual) {
+        Invoke-ManualStep "WORKER" $promptPath | Out-Null
+    } else {
+        $code = Invoke-AgentCommand $agentCfg.Value.cmd $promptPath $timeoutMin $workerLog
+        if ($code -eq 124) {
+            Add-TaskFeedback $TodoPath $task.Id $versuch "runner" "Agent-Timeout nach $timeoutMin Minuten — Prozess beendet."
+            Set-TaskStatus $TodoPath $task.Id "open"
+            $attempts[$task.Id] = $versuch; Save-Attempts $attemptsPath $attempts
+            if ($versuch -ge $maxAttempts) {
+                Set-TaskStatus $TodoPath $task.Id "escalated"
+                Append-Utf8 (Join-Path $StateDir "escalations.md") "`n---`nEskaliert am $(Get-Date -Format 'yyyy-MM-dd HH:mm') (Timeout):`n`n$(Get-TaskBlock $TodoPath $task.Id)`n"
+                $eskaliert += $task.Id
+                Write-Output "  -> Timeout, Versuch $versuch/$maxAttempts — ESKALIERT"
+            } else {
+                Write-Output "  -> Timeout, Versuch $versuch/$maxAttempts"
+            }
+            continue
+        }
+    }
+
+    # Nicht committete Änderungen sichern (macht Diff + History vollständig)
+    Invoke-GitCommitAll "loop($($task.Id)): Versuch $versuch [wip]" | Out-Null
+
+    # --- Fehlversuch-Prüfkette (fail-closed) ---
+    $fehlerQuelle = ""; $fehlerText = ""
+
+    $taskJetzt = [regex]::Match((Read-Utf8 $TodoPath), "(?m)^##\s+" + [regex]::Escape($task.Id) + ":.*\[status:\s*(\w[\w-]*)\]")
+    $statusJetzt = ""
+    if ($taskJetzt.Success) { $statusJetzt = $taskJetzt.Groups[1].Value }
+    if ($statusJetzt -ne "done") {
+        $fehlerQuelle = "runner"
+        $fehlerText = "Task wurde nicht abgeschlossen (Status ist '$statusJetzt' statt 'done'). Entweder Blocker oder Abbruch — siehe loop/state/worker-output.log."
+    }
+
+    if ($fehlerQuelle -eq "") {
+        $gates = Invoke-Gates
+        if (-not $gates.Ok) { $fehlerQuelle = "gates"; $fehlerText = $gates.Output }
+    }
+
+    if ($fehlerQuelle -eq "") {
+        $shaAlt = (Read-Utf8 $shaPath).Trim()
+        $patchPath = Join-Path $StateDir "current-diff.patch"
+        Invoke-Git ("diff " + $shaAlt + " HEAD --output=`"" + $patchPath + "`"") | Out-Null
+        $patchInfo = Get-Item $patchPath
+        if ($patchInfo.Length -eq 0) {
+            $fehlerQuelle = "runner"
+            $fehlerText = "Leerer Diff — es wurden keine Änderungen committet. Eine Task ohne Änderung kann nicht 'done' sein."
+        }
+    }
+
+    if ($fehlerQuelle -eq "" -and $verifierEnabled) {
+        $verdictPath = Join-Path $StateDir "verdict.md"
+        if (Test-Path $verdictPath) { Remove-Item $verdictPath -Force }
+        Write-Utf8 $promptPath (Read-Utf8 (Join-Path $LoopDir "VERIFIER.md"))
+        $verifierLog = Join-Path $StateDir "verifier-output.log"
+        if ($Manual) {
+            Invoke-ManualStep "VERIFIER" $promptPath | Out-Null
+        } else {
+            Invoke-AgentCommand $verifierCfg.Value.cmd $promptPath $timeoutMin $verifierLog | Out-Null
+        }
+        $verdict = Get-Verdict
+        if (-not $verdict.Pass) { $fehlerQuelle = "verifier"; $fehlerText = $verdict.Begruendung }
+    }
+
+    # --- Ergebnis ---
+    if ($fehlerQuelle -eq "") {
+        $headSha = (Invoke-Git "rev-parse HEAD").Out.Trim()
+        Write-Utf8 $shaPath $headSha
+        Append-Utf8 $DonePath "- $($task.Id) | $($task.Title) | $headSha | $(Get-Date -Format 'yyyy-MM-dd HH:mm')`n"
+        if ($attempts.ContainsKey($task.Id)) { $attempts.Remove($task.Id); Save-Attempts $attemptsPath $attempts }
+        $erledigt += $task.Id
+        Write-Output "  -> ERFOLG: Gates grün, Verifier PASS — verifiziert bei $($headSha.Substring(0,8))"
+    } else {
+        Add-TaskFeedback $TodoPath $task.Id $versuch $fehlerQuelle $fehlerText
+        $attempts[$task.Id] = $versuch; Save-Attempts $attemptsPath $attempts
+        if ($versuch -ge $maxAttempts) {
+            Set-TaskStatus $TodoPath $task.Id "escalated"
+            Append-Utf8 (Join-Path $StateDir "escalations.md") "`n---`nEskaliert am $(Get-Date -Format 'yyyy-MM-dd HH:mm') (Quelle: $fehlerQuelle):`n`n$(Get-TaskBlock $TodoPath $task.Id)`n"
+            $eskaliert += $task.Id
+            Write-Output "  -> FEHLVERSUCH ($fehlerQuelle), Versuch $versuch/$maxAttempts — ESKALIERT"
+        } else {
+            Set-TaskStatus $TodoPath $task.Id "open"
+            Write-Output "  -> FEHLVERSUCH ($fehlerQuelle), Versuch $versuch/$maxAttempts — Feedback in todo.md geschrieben"
+        }
+    }
+}
+
+# ------------------------------------------------------------ Zusammenfassung
+Write-Output ""
+Write-Output "=============================================="
+Write-Output " Agent Loop beendet nach $iteration Iteration(en)"
+Write-Output "   Verifiziert erledigt: $(if ($erledigt.Count) { $erledigt -join ', ' } else { 'keine' })"
+Write-Output "   Eskaliert (deine Inbox: loop/state/escalations.md): $(if ($eskaliert.Count) { $eskaliert -join ', ' } else { 'keine' })"
+Write-Output "=============================================="
+exit 0
