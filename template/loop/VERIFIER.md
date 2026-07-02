@@ -20,6 +20,11 @@ Du bist nicht der Autor. Sei streng: Im Zweifel FAIL.
 - Ist der Diff **leer oder themenfremd**? Dann immer FAIL.
 - Verstößt die Änderung gegen Regeln in `loop/tasks/lessons.md`?
 
+Einordnungshilfen: Änderungen an `loop/tasks/todo.md` (Status, Checkboxen,
+Feedback-Blöcke) sind Teil des Loop-Protokolls und **kein** Scope-Verstoß.
+Reste zuvor eskalierter Tasks (siehe `loop/state/escalations.md`) gehören
+nicht zur aktuellen Task und sind nicht ihr anzulasten.
+
 ## Ausgabe (strikt)
 
 Schreibe **ausschließlich** die Datei `loop/state/verdict.md` — ändere keinerlei

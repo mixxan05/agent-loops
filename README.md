@@ -3,8 +3,8 @@
 > Stop auditing every AI agent output. Define tasks and quality gates once — a deterministic loop orchestrates worker and verifier agents until the work is proven correct or escalated to you.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue.svg)](#installation)
-[![PowerShell 5.1+](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE.svg)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue.svg)](#install-into-your-project)
+[![PowerShell 5.1+](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE.svg)](#install-into-your-project)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 **🇩🇪 [Deutsche Version dieser Anleitung → README.de.md](README.de.md)**
@@ -127,7 +127,7 @@ Then inspect `demo-run/loop/tasks/done.md` (verified work), `demo-run/loop/state
 ./install.sh --target /path/to/your/project --agent claude-code
 ```
 
-The installer is deliberately conservative: it **never overwrites** existing files (aborts if `loop/` exists), appends marker-delimited sections to `AGENTS.md`/`CLAUDE.md`, backs up `.claude/settings.json` before merging, and leaves the loop **OFF**.
+The installer is deliberately conservative: it **never overwrites** existing files (aborts if `loop/` exists, skips an existing `loop-verifier.md`), appends marker-delimited sections to `AGENTS.md`/`CLAUDE.md`, and leaves the loop **OFF**. Note on `.claude/settings.json`: only `install.ps1` merges into an existing file (with a `.bak` backup; the file gets reformatted by the JSON roundtrip) — `install.sh` creates it only if missing and never merges.
 
 After installing, do the two things that make the loop worth anything:
 
@@ -147,14 +147,14 @@ The agent is pure configuration in `loop/loop.config.json` — switching tools m
 
 | Preset | Command template | Notes |
 |---|---|---|
-| `claude-code` | `claude -p "{PROMPT_TEXT}" --permission-mode acceptEdits --max-turns 80` | Full native integration (stop hook, verifier subagent) |
-| `codex` | `codex exec --full-auto "{PROMPT_TEXT}"` | OpenAI Codex CLI, headless |
-| `cursor` | `cursor-agent -p "{PROMPT_TEXT}" --force` | Cursor CLI, headless |
-| `kimi` | `kimi --prompt "{PROMPT_TEXT}"` | **Verify flags against your installed version** (`kimi --help`) |
-| `mock` | scripted demo agent | Token-free end-to-end testing |
+| `claude-code` | `claude -p --permission-mode acceptEdits --max-turns 80 < "{PROMPT_FILE}"` | Full native integration (stop hook, verifier subagent) |
+| `codex` | `codex exec --full-auto - < "{PROMPT_FILE}"` | **Verify flags against your installed version** (`codex exec --help`) |
+| `cursor` | `cursor-agent -p --force < "{PROMPT_FILE}"` | **Verify flags against your installed version** (`cursor-agent --help`) |
+| `kimi` | `kimi < "{PROMPT_FILE}"` | **Verify flags against your installed version** (`kimi --help`) |
+| `mock` | scripted demo agent | Token-free end-to-end testing — **shipped with the demo only**, not with real installations |
 | `custom` | anything | Any current or future CLI |
 
-Placeholders available in command templates: `{PROMPT_FILE}`, `{PROMPT_TEXT}` (quote-escaped), `{PROJECT_DIR}`, `{LOOP_DIR}`.
+Placeholders available in command templates: `{PROMPT_FILE}`, `{PROJECT_DIR}`, `{LOOP_DIR}`. Prompts are always passed as a **file** (stdin redirect) — a `{PROMPT_TEXT}` placeholder is deliberately not supported: `cmd.exe` silently truncates multi-line arguments and `bash -c` would execute backticks inside the prompt. The runner refuses to start (exit 5) if a preset still uses it.
 
 **Mixed fleets are supported:** worker and verifier run as separate fresh calls and can use different presets (`verifierAgent`) — e.g. Codex implements, Claude verifies.
 
@@ -193,7 +193,7 @@ loop/
 ├── gates.ps1 / gates.sh # Hard checks: exit 0 = green (fill per project!)
 ├── loop.config.json     # Presets and limits
 ├── run-loop.ps1 / .sh   # The runner (self-contained copy)
-├── stop-gate.ps1        # Claude Code stop hook (with -Agent claude-code)
+├── stop-gate.sh         # Claude Code stop hook (with -Agent claude-code)
 ├── loop-on/off.cmd/.sh  # The switch
 ├── tasks/
 │   ├── todo.md          # Backlog: task blocks with goal/acceptance/scope
@@ -219,7 +219,7 @@ Status values: `open | in-progress | done | escalated`. The runner injects `**Fe
 
 With `-Agent claude-code` the installer adds two things the generic runner cannot provide:
 
-- **Stop hook** (`loop/stop-gate.ps1`, registered in `.claude/settings.json`): Claude Code *cannot end a session* while the gates are red (hook exit code 2 blocks the stop). Checks the on/off flag first — a no-op when the loop is OFF — and respects `stop_hook_active` to prevent infinite blocking.
+- **Stop hook** (`loop/stop-gate.sh`, registered in `.claude/settings.json`; cross-platform — Claude Code runs hook commands via Git Bash on Windows): red gates block the session end (hook exit code 2) for **up to 3 consecutive rework rounds**, then release with a warning — no infinite blocking. The hook checks the on/off flag before anything else (including stdin) and is a strict no-op when the loop is OFF.
 - **Verifier subagent** (`.claude/agents/loop-verifier.md`): adversarial reviewer available in interactive sessions too ("use loop-verifier on the last diff").
 
 ## Writing Good Tasks and Gates
@@ -250,7 +250,10 @@ For international use, **English prompt variants ship with every installation**:
 ## FAQ
 
 **Does the stop hook block my normal Claude Code work?**
-No. It checks `loop/state/loop.enabled` first and exits 0 immediately when the loop is OFF (the default).
+No. It checks `loop/state/loop.enabled` before anything else and exits 0 immediately when the loop is OFF (the default). When ON, red gates block for at most 3 consecutive rework rounds (counter in `loop/state/stop-block-count`, reset on green gates) — never indefinitely.
+
+**Does the demo run on Linux/macOS?**
+The toolkit does; the mock demo needs PowerShell (`pwsh`) because the mock agent is a PowerShell script. On Windows and Git Bash it works out of the box.
 
 **What if the agent claims "done" but isn't?**
 The runner checks the task status, re-runs the gates itself, and has the diff independently verified. Empty diff, red gates or a missing verdict = failed attempt. Only the runner writes the attempt counter.

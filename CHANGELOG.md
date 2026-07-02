@@ -3,6 +3,33 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/).
 
+## [0.1.1] — 2026-07-02
+
+Hardening release after a full adversarial review (two independent reviewers + fresh-clone functional verification of every code path). All findings below were empirically reproduced before fixing.
+
+### Fixed (critical)
+
+- **`{PROMPT_TEXT}` placeholder removed — prompts now always pass as a file (stdin redirect).** `cmd.exe` silently truncated multi-line prompts to the first line, and `bash -c` executed backticks inside the prompt (shell injection — the default worker prompt even contains `` `git add -A` ``). All shipped presets now use `< "{PROMPT_FILE}"`; the runner refuses to start (exit 5) if a preset still uses `{PROMPT_TEXT}`.
+- **Agent timeout now kills the whole process tree** (`taskkill /T /F`). Previously only the `cmd.exe` wrapper died and the orphaned agent kept mutating the repo while the loop moved on; the timeout path is also folded into the regular failed-attempt chain (WIP commit runs, escalation text unified).
+- **PowerShell diff step made fail-closed:** a failing `git diff` no longer hands a stale patch from a previous iteration to the verifier (fail-open), and a missing patch file no longer crashes the runner mid-iteration; both now count as a failed attempt.
+- **Claude Code stop hook rewritten as cross-platform `stop-gate.sh`** (replaces `stop-gate.ps1`; Claude Code runs hooks via Git Bash on Windows). The old PowerShell hook was broken on macOS/Linux and — worse — produced a hook error on every session end there **even with the loop OFF**, violating the zero-interference guarantee. The flag check now runs before any stdin access.
+- **Honest stop-hook semantics:** red gates block the session end for up to 3 consecutive rework rounds (own counter in `loop/state/stop-block-count`, reset on green), then release with a warning. Previously `stop_hook_active` limited enforcement to a single round while the docs claimed indefinite blocking.
+
+### Fixed (consistency and robustness)
+
+- **Status-line parsing anchored to end-of-line in both runners** — a literal `[status: done]` inside a task title can no longer corrupt the title (PS) or make the runners disagree on which task is next (PS was whitespace-tolerant, Bash was not; now both are, identically).
+- **Worker protocol violations are repaired instead of swallowed:** status replacement now matches any `[a-zA-Z-]+` value (e.g. `DONE`), and the done-check is case-sensitive — a mis-cased status becomes a failed attempt with feedback instead of a silently lost task.
+- **Escalated tasks no longer poison subsequent diffs:** on escalation, `last-verified-sha` advances (documented in the escalation entry with the untrusted commit range) so the next task's verifier only sees its own changes; `VERIFIER.md` now also clarifies that `todo.md` protocol edits are not scope violations.
+- **Bash runner validates required config fields** (exit 5) like the PowerShell runner instead of silently defaulting; `verifierEnabled` is parsed strictly on both sides (the string `"false"` no longer means *enabled* in PowerShell).
+- **Verifier preset is validated at startup** — a typo in `verifierAgent` previously burned all worker attempts per task before failing with a misleading reason.
+- **Gates always run in the project root** in the PowerShell runner (contract parity with Bash); verdict files with a UTF-8 BOM are now parsed correctly by the Bash runner; `cfg_scalar` tolerates whitespace before commas; installer regex no longer passes `RegexOptions.IgnoreCase` where a replace-count was intended.
+- **Installer no longer overwrites an existing `.claude/agents/loop-verifier.md`** (skip + notice); `.bak` backups are only written in branches that actually modify `settings.json`.
+
+### Documentation
+
+- README (EN/DE): preset table updated to stdin-based commands, `install.sh` merge limitation documented, dead badge anchors fixed, `mock` preset marked demo-only, demo's PowerShell requirement stated, stop-hook semantics corrected ("up to 3 rework rounds").
+- demo/README: fail-closed test instructions now include the required fresh setup + re-enable steps.
+
 ## [0.1.0] — 2026-07-02
 
 Initial public release.

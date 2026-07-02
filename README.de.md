@@ -68,7 +68,7 @@ Erwartetes Ergebnis (6 Iterationen): T-001 verifiziert (Happy Path) · T-002 sch
 ./install.sh --target /pfad/zu/deinem/projekt --agent claude-code
 ```
 
-Der Installer ist bewusst konservativ: überschreibt **nie** bestehende Dateien (Abbruch, wenn `loop/` existiert), hängt marker-begrenzte Abschnitte an `AGENTS.md`/`CLAUDE.md` an, sichert `.claude/settings.json` vor dem Merge und lässt den Loop **AUS**.
+Der Installer ist bewusst konservativ: überschreibt **nie** bestehende Dateien (Abbruch, wenn `loop/` existiert; vorhandene `loop-verifier.md` wird übersprungen), hängt marker-begrenzte Abschnitte an `AGENTS.md`/`CLAUDE.md` an und lässt den Loop **AUS**. Hinweis zu `.claude/settings.json`: Nur `install.ps1` merged in eine bestehende Datei (mit `.bak`-Backup; die Datei wird dabei neu formatiert) — `install.sh` legt sie nur an, wenn sie fehlt, und merged nie.
 
 Danach die zwei Dinge tun, die über den Wert des Loops entscheiden:
 
@@ -88,14 +88,14 @@ Der Agent ist reine Konfiguration in `loop/loop.config.json` — Tool-Wechsel = 
 
 | Preset | Befehl | Anmerkung |
 |---|---|---|
-| `claude-code` | `claude -p "{PROMPT_TEXT}" --permission-mode acceptEdits --max-turns 80` | volle native Integration (Stop-Hook, Verifier-Subagent) |
-| `codex` | `codex exec --full-auto "{PROMPT_TEXT}"` | OpenAI Codex CLI, headless |
-| `cursor` | `cursor-agent -p "{PROMPT_TEXT}" --force` | Cursor CLI, headless |
-| `kimi` | `kimi --prompt "{PROMPT_TEXT}"` | **Flags gegen die installierte Version prüfen** (`kimi --help`) |
-| `mock` | Demo-Drehbuch | tokenfreier E2E-Test |
+| `claude-code` | `claude -p --permission-mode acceptEdits --max-turns 80 < "{PROMPT_FILE}"` | volle native Integration (Stop-Hook, Verifier-Subagent) |
+| `codex` | `codex exec --full-auto - < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`codex exec --help`) |
+| `cursor` | `cursor-agent -p --force < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`cursor-agent --help`) |
+| `kimi` | `kimi < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`kimi --help`) |
+| `mock` | Demo-Drehbuch | tokenfreier E2E-Test — **nur in der Demo enthalten**, nicht in echten Installationen |
 | `custom` | frei | jede aktuelle oder zukünftige CLI |
 
-Platzhalter: `{PROMPT_FILE}`, `{PROMPT_TEXT}` (Quote-escaped), `{PROJECT_DIR}`, `{LOOP_DIR}`.
+Platzhalter: `{PROMPT_FILE}`, `{PROJECT_DIR}`, `{LOOP_DIR}`. Prompts werden immer als **Datei** übergeben (stdin-Redirect) — ein `{PROMPT_TEXT}`-Platzhalter wird bewusst nicht unterstützt: `cmd.exe` verwirft bei mehrzeiligen Argumenten stillschweigend alles ab Zeile 2, und `bash -c` würde Backticks im Prompt ausführen. Der Runner verweigert mit Exit 5 den Start, wenn ein Preset ihn noch verwendet.
 
 **Gemischte Flotten:** Worker und Verifier laufen als getrennte, frische Aufrufe und können verschiedene Presets nutzen (`verifierAgent`) — z. B. Codex implementiert, Claude verifiziert.
 
@@ -133,7 +133,7 @@ Statuswerte: `open | in-progress | done | escalated`. Bei Fehlern fügt der Runn
 
 Mit `-Agent claude-code` installiert der Installer zusätzlich:
 
-- **Stop-Hook** (`loop/stop-gate.ps1`, registriert in `.claude/settings.json`): Claude Code *kann eine Session nicht beenden*, solange die Gates rot sind (Exit-Code 2 blockiert das Ende). Prüft zuerst den Schalter (No-Op bei AUS) und respektiert `stop_hook_active` (keine Endlos-Blockade).
+- **Stop-Hook** (`loop/stop-gate.sh`, registriert in `.claude/settings.json`; cross-platform — Claude Code führt Hooks unter Windows via Git Bash aus): Rote Gates blockieren das Session-Ende (Exit-Code 2) für **bis zu 3 Nacharbeitsrunden in Folge**, danach Freigabe mit Warnung — keine Endlos-Blockade. Der Schalter-Check kommt vor allem anderen (No-Op bei AUS).
 - **Verifier-Subagent** (`.claude/agents/loop-verifier.md`): adversarialer Reviewer, auch interaktiv nutzbar.
 
 ## Gute Tasks und Gates schreiben

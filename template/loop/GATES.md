@@ -5,7 +5,7 @@ Sie werden an drei Stellen ausgeführt — immer dieselben:
 
 1. Vom **Worker-Agenten** selbst, bevor er eine Task abschließt (`loop/gates.ps1` bzw. `loop/gates.sh`)
 2. Vom **Runner** nach jedem Agenten-Lauf (der Runner vertraut dem Agenten nicht)
-3. Vom **Claude-Code-Stop-Hook** (falls installiert): Session-Ende wird blockiert, solange Gates rot sind
+3. Vom **Claude-Code-Stop-Hook** (falls installiert): Rote Gates blockieren das Session-Ende für bis zu 3 Nacharbeitsrunden in Folge
 
 ## Vertrag
 

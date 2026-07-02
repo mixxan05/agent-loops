@@ -6,12 +6,12 @@
   "verifierEnabled": true,
   "verifierAgent": "",
   "agents": {
-    "claude-code": { "cmd": "claude -p \"{PROMPT_TEXT}\" --permission-mode acceptEdits --max-turns 80" },
-    "codex": { "cmd": "codex exec --full-auto \"{PROMPT_TEXT}\"" },
-    "cursor": { "cmd": "cursor-agent -p \"{PROMPT_TEXT}\" --force" },
-    "kimi": { "cmd": "kimi --prompt \"{PROMPT_TEXT}\"", "_hinweis": "Flags bitte gegen die installierte KimiCode-Version prüfen (kimi --help)" },
-    "mock": { "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{LOOP_DIR}/mock-agent.ps1\" -PromptFile \"{PROMPT_FILE}\" -ProjectDir \"{PROJECT_DIR}\"" },
-    "custom": { "cmd": "", "_hinweis": "Beliebige Agent-CLI eintragen. Platzhalter: {PROMPT_FILE} {PROMPT_TEXT} {PROJECT_DIR} {LOOP_DIR}" }
+    "claude-code": { "cmd": "claude -p --permission-mode acceptEdits --max-turns 80 < \"{PROMPT_FILE}\"" },
+    "codex": { "cmd": "codex exec --full-auto - < \"{PROMPT_FILE}\"", "_hinweis": "'-' liest den Prompt von stdin — bitte gegen die installierte Codex-Version prüfen (codex exec --help)" },
+    "cursor": { "cmd": "cursor-agent -p --force < \"{PROMPT_FILE}\"", "_hinweis": "Prompt kommt über stdin — bitte gegen die installierte Cursor-Version prüfen (cursor-agent --help)" },
+    "kimi": { "cmd": "kimi < \"{PROMPT_FILE}\"", "_hinweis": "Bitte gegen die installierte KimiCode-Version prüfen (kimi --help)" },
+    "mock": { "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{LOOP_DIR}/mock-agent.ps1\" -PromptFile \"{PROMPT_FILE}\" -ProjectDir \"{PROJECT_DIR}\"", "_hinweis": "Nur in der Demo enthalten (demo/setup-demo.ps1 kopiert mock-agent.ps1) — in echten Installationen nicht verfügbar" },
+    "custom": { "cmd": "", "_hinweis": "Beliebige Agent-CLI. Platzhalter: {PROMPT_FILE} {PROJECT_DIR} {LOOP_DIR} — Prompt immer als Datei/stdin übergeben; {PROMPT_TEXT} wird bewusst NICHT unterstützt" }
   },
-  "_format": "Bitte einen Key pro Zeile lassen und cmd einzeilig halten — der Bash-Runner parst dieses Format zeilenbasiert."
+  "_format": "Bitte einen Key pro Zeile lassen und cmd einzeilig halten — der Bash-Runner parst dieses Format zeilenbasiert. Windows-Pfade in cmd nur mit Forward-Slashes schreiben."
 }

@@ -32,13 +32,20 @@ Danach ansehen:
 ## Fail-closed-Test
 
 `MOCK_NO_VERDICT=1` lässt den Mock-Verifier **kein** verdict.md schreiben —
-der Runner muss das als FAIL werten:
+der Runner muss das als FAIL werten. Wichtig: Nach einem normalen Demo-Lauf
+sind alle Tasks erledigt/eskaliert, und `setup-demo.ps1 -Force` setzt auch den
+Schalter zurück — deshalb beide Schritte wiederholen:
 
 ```powershell
+.\demo\setup-demo.ps1 -Force          # frisches Backlog
+.\demo-run\loop\loop-on.cmd           # Schalter wieder AN
 $env:MOCK_NO_VERDICT = "1"
-# ... Loop laufen lassen: jede Task scheitert am Verifier (fail-closed)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1 -ProjectDir .\demo-run
+# Erwartung: jede Task scheitert am Verifier (fail-closed) und eskaliert
 Remove-Item Env:MOCK_NO_VERDICT
 ```
 
-Mit echter Agent-CLI statt Mock: in `demo-run\loop\loop.config.json` das Feld
-`"agent"` auf `claude-code` (oder `codex`, `cursor`, …) stellen.
+**Voraussetzung:** Der Mock-Agent ist ein PowerShell-Skript — die Demo braucht
+Windows oder ein installiertes PowerShell (`pwsh`). Das Toolkit selbst läuft
+auch ohne. Mit echter Agent-CLI statt Mock: in `demo-run\loop\loop.config.json`
+das Feld `"agent"` auf `claude-code` (oder `codex`, `cursor`, …) stellen.

@@ -66,7 +66,9 @@ Write-Output "  - loop/ mit Protokoll, Gates, Toggle und Runnern angelegt."
 if ($Agent -ne "") {
     $cfgPfad = Join-Path $zielLoop "loop.config.json"
     $cfg = Read-Utf8 $cfgPfad
-    $cfgNeu = [regex]::Replace($cfg, '("agent"\s*:\s*")[^"]*(")', ('${1}' + $Agent + '${2}'), 1)
+    # Instanz-Overload: (input, replacement, count) — nur das erste Vorkommen.
+    # Die statische Überladung mit ", 1" wäre RegexOptions.IgnoreCase, kein Count!
+    $cfgNeu = ([regex]'("agent"\s*:\s*")[^"]*(")').Replace($cfg, ('${1}' + $Agent + '${2}'), 1)
     Write-Utf8 $cfgPfad $cfgNeu
     Write-Output "  - Standard-Agent auf '$Agent' gesetzt."
 }
@@ -93,12 +95,17 @@ if (Test-Path $gi) {
 
 # ------------------------------------------------- 5) Claude-Code-Extras
 if ($Agent -eq "claude-code") {
-    Copy-Item (Join-Path $Quelle "runners\claude-code\stop-gate.ps1") (Join-Path $zielLoop "stop-gate.ps1")
+    Copy-Item (Join-Path $Quelle "runners\claude-code\stop-gate.sh") (Join-Path $zielLoop "stop-gate.sh")
 
     $agentsDir = Join-Path $Target ".claude\agents"
     if (-not (Test-Path $agentsDir)) { New-Item -ItemType Directory $agentsDir -Force | Out-Null }
-    Copy-Item (Join-Path $Quelle "runners\claude-code\agents\loop-verifier.md") (Join-Path $agentsDir "loop-verifier.md") -Force
-    Write-Output "  - Subagent loop-verifier nach .claude/agents/ installiert."
+    $verifierZiel = Join-Path $agentsDir "loop-verifier.md"
+    if (Test-Path $verifierZiel) {
+        Write-Output "  - HINWEIS: .claude/agents/loop-verifier.md existiert bereits — NICHT überschrieben."
+    } else {
+        Copy-Item (Join-Path $Quelle "runners\claude-code\agents\loop-verifier.md") $verifierZiel
+        Write-Output "  - Subagent loop-verifier nach .claude/agents/ installiert."
+    }
 
     $settingsPfad = Join-Path $Target ".claude\settings.json"
     $hookTemplate = Read-Utf8 (Join-Path $Quelle "runners\claude-code\settings-template.json") | ConvertFrom-Json
@@ -107,16 +114,17 @@ if ($Agent -eq "claude-code") {
         Copy-Item (Join-Path $Quelle "runners\claude-code\settings-template.json") $settingsPfad
         Write-Output "  - .claude/settings.json mit Stop-Hook angelegt."
     } else {
-        Copy-Item $settingsPfad ($settingsPfad + ".bak") -Force
         $settings = Read-Utf8 $settingsPfad | ConvertFrom-Json
         if ($null -eq $settings.PSObject.Properties["hooks"]) {
+            Copy-Item $settingsPfad ($settingsPfad + ".bak") -Force
             $settings | Add-Member -MemberType NoteProperty -Name "hooks" -Value $hookTemplate.hooks
             Write-Utf8 $settingsPfad (ConvertTo-Json $settings -Depth 12)
-            Write-Output "  - .claude/settings.json: hooks-Block ergänzt (Backup: settings.json.bak)."
+            Write-Output "  - .claude/settings.json: hooks-Block ergänzt (Backup: settings.json.bak; Hinweis: die Datei wird dabei neu formatiert)."
         } elseif ($null -eq $settings.hooks.PSObject.Properties["Stop"]) {
+            Copy-Item $settingsPfad ($settingsPfad + ".bak") -Force
             $settings.hooks | Add-Member -MemberType NoteProperty -Name "Stop" -Value $hookTemplate.hooks.Stop
             Write-Utf8 $settingsPfad (ConvertTo-Json $settings -Depth 12)
-            Write-Output "  - .claude/settings.json: Stop-Hook ergänzt (Backup: settings.json.bak)."
+            Write-Output "  - .claude/settings.json: Stop-Hook ergänzt (Backup: settings.json.bak; Hinweis: die Datei wird dabei neu formatiert)."
         } else {
             Write-Output "  - HINWEIS: .claude/settings.json hat bereits einen Stop-Hook — NICHT verändert."
             Write-Output "    Bitte manuell ergänzen (Vorlage: runners/claude-code/settings-template.json im Toolkit)."

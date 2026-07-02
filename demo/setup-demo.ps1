@@ -47,7 +47,9 @@ Copy-Item (Join-Path $PSScriptRoot "tasks-demo.md") (Join-Path $zielLoop "tasks\
 
 $cfgPfad = Join-Path $zielLoop "loop.config.json"
 $cfg = [System.IO.File]::ReadAllText($cfgPfad, $Utf8NoBom)
-$cfg = [regex]::Replace($cfg, '("agent"\s*:\s*")[^"]*(")', '${1}mock${2}', 1)
+# Instanz-Overload (input, replacement, count) — die statische Variante mit
+# ", 1" wäre RegexOptions.IgnoreCase, kein Count.
+$cfg = ([regex]'("agent"\s*:\s*")[^"]*(")').Replace($cfg, '${1}mock${2}', 1)
 [System.IO.File]::WriteAllText($cfgPfad, $cfg, $Utf8NoBom)
 
 cmd /c ("git -C `"" + $Ziel + "`" add -A 2>&1") | Out-Null

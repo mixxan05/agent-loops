@@ -22,6 +22,11 @@ You are not the author. Be strict: when in doubt, FAIL.
 - Is the diff **empty or off-topic**? Then always FAIL.
 - Does the change violate rules in `loop/tasks/lessons.md`?
 
+Context notes: changes to `loop/tasks/todo.md` (status, checkboxes, feedback
+blocks) are part of the loop protocol and **not** a scope violation. Leftovers
+from previously escalated tasks (see `loop/state/escalations.md`) do not
+belong to the current task and must not be held against it.
+
 ## Output (strict)
 
 Write **only** the file `loop/state/verdict.md` — change no other files and no

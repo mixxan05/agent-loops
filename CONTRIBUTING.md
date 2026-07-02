@@ -37,7 +37,7 @@ Required outcome (exit code 0, 6 iterations):
 | T-002 | gate FAIL on attempt 1 → feedback written → verified on attempt 2 |
 | T-003 | verifier FAIL ×3 → `[status: escalated]` + entry in `loop/state/escalations.md` |
 
-Also verify the off-path: without the flag file, `run-loop.ps1` must exit `3` and `stop-gate.ps1` must exit `0`. For fail-closed changes, run with `$env:MOCK_NO_VERDICT = "1"` — every task must then fail at the verifier stage.
+Also verify the off-path: without the flag file, `run-loop.ps1` must exit `3` and `loop/stop-gate.sh` must exit `0` (pipe something into it, e.g. `echo '{}' | bash demo-run/loop/stop-gate.sh`). For fail-closed changes, run with `$env:MOCK_NO_VERDICT = "1"` — every task must then fail at the verifier stage. Note: the mock agent is a PowerShell script, so the demo needs Windows or `pwsh`.
 
 ## Windows Encoding Rules (learned the hard way)
 

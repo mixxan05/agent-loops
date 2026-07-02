@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # =====================================================================
 #  Agent Loop — Generischer Runner (Bash: Git-Bash, macOS, Linux)
-#  Funktionsgleich zu run-loop.ps1.
+#  Funktionsgleich zu run-loop.ps1. Prompts werden IMMER als Datei
+#  übergeben ({PROMPT_FILE}, z. B. per stdin-Redirect) — {PROMPT_TEXT}
+#  ist absichtlich nicht unterstützt (Shell würde Prompt-Inhalte
+#  interpretieren bzw. ausführen).
 #
 #  Exit-Codes: 0 = fertig | 2 = Iterationslimit | 3 = Loop ist AUS
 #              4 = kein Git-Repo | 5 = Konfigurations-/Protokollfehler
@@ -28,7 +31,7 @@ CFG="$LOOP_DIR/loop.config.json"
 # ---------------------------------------------------------------- Helfer
 cfg_scalar() {  # $1 = Key → Wert (Zahl/bool/String ohne Quotes), leer wenn fehlt
   grep -m1 -o "\"$1\"[[:space:]]*:[[:space:]]*[^,}]*" "$CFG" 2>/dev/null \
-    | sed -E "s/\"$1\"[[:space:]]*:[[:space:]]*//; s/^\"//; s/\"[[:space:]]*$//"
+    | sed -E "s/\"$1\"[[:space:]]*:[[:space:]]*//; s/^\"//; s/\"?[[:space:]]*$//"
 }
 
 extract_cmd() {  # $1 = Preset-Name → cmd-Template (Konvention: Preset einzeilig)
@@ -45,16 +48,23 @@ extract_cmd() {  # $1 = Preset-Name → cmd-Template (Konvention: Preset einzeil
   printf '%s' "$out" | sed 's/\\"/"/g'
 }
 
+# Statuszeile ist am ZEILENENDE verankert und whitespace-tolerant —
+# identische Semantik wie der PowerShell-Runner: ein "[status: …]" mitten
+# im Titel kann weder Parsing noch Ersetzung treffen.
+CRIT_REST='[[:space:]]*(\[critical:[^]]*\])?[[:space:]]*$'
+
 next_task() {  # → "ID|Titel|Status" der obersten offenen Task, leer wenn keine
-  sed -nE 's/^## (T-[0-9]+): (.*) \[status: (open|in-progress)\].*/\1|\2|\3/p' "$TODO" | head -1
+  sed -nE "s/^##[[:space:]]+(T-[0-9]+):[[:space:]]*(.*[^[:space:]])[[:space:]]*\[status:[[:space:]]*(open|in-progress)\]$CRIT_REST/\1|\2|\3/p" "$TODO" | head -1
 }
 
 task_status() {  # $1 = ID → aktueller Status
-  sed -nE "s/^## $1: .* \[status: ([a-z-]+)\].*/\1/p" "$TODO" | head -1
+  sed -nE "s/^##[[:space:]]+$1:.*\[status:[[:space:]]*([a-zA-Z-]+)\]$CRIT_REST/\1/p" "$TODO" | head -1
 }
 
 set_status() {  # $1 = ID, $2 = neuer Status
-  sed -i.bak -E "s/^(## $1: .* \[status: )(open|in-progress|done|escalated)(\])/\1$2\3/" "$TODO" && rm -f "$TODO.bak"
+  # [a-zA-Z-]+ statt Status-Alternation: repariert auch Protokollverstöße
+  # des Workers (z. B. "DONE"), statt die Task unsichtbar zu machen.
+  sed -i.bak -E "s/^(##[[:space:]]+$1:.*\[status:[[:space:]]*)[a-zA-Z-]+(\]$CRIT_REST)/\1$2\2/" "$TODO" && rm -f "$TODO.bak"
 }
 
 task_block() {  # $1 = ID → kompletter Task-Block
@@ -103,10 +113,8 @@ attempts_write() {  # $1 = ID, $2 = Zahl (0 = Eintrag entfernen); attempts.json 
 }
 
 run_agent() {  # $1 = cmd-Template, $2 = Prompt-Pfad, $3 = Logdatei → Exit-Code (124 = Timeout)
-  local cmd="$1" text esc
-  text=$(cat "$2"); esc="${text//\"/\\\"}"
+  local cmd="$1"
   cmd="${cmd//\{PROMPT_FILE\}/$2}"
-  cmd="${cmd//\{PROMPT_TEXT\}/$esc}"
   cmd="${cmd//\{PROJECT_DIR\}/$PROJECT_DIR}"
   cmd="${cmd//\{LOOP_DIR\}/$LOOP_DIR}"
   if command -v timeout >/dev/null 2>&1; then
@@ -127,6 +135,9 @@ read_verdict() {  # → globale Variablen VERDICT_PASS / VERDICT_TEXT (fail-clos
   local v="$STATE_DIR/verdict.md" erste
   VERDICT_PASS=1
   if [ ! -f "$v" ]; then VERDICT_TEXT="Verifier hat kein verdict.md geschrieben (fail-closed: FAIL)."; return; fi
+  # UTF-8-BOM entfernen — sonst matcht ^VERDICT nicht, obwohl die Datei
+  # inhaltlich korrekt ist (Parität zum PowerShell-Runner, der BOM strippt).
+  sed -i.bak '1s/^\xEF\xBB\xBF//' "$v" 2>/dev/null && rm -f "$v.bak"
   erste=$(grep -m1 -v '^[[:space:]]*$' "$v")
   if printf '%s' "$erste" | grep -qiE '^VERDICT:[[:space:]]*PASS'; then
     VERDICT_PASS=0; VERDICT_TEXT=$(grep -v '^[[:space:]]*$' "$v" | tail -n +2 | tr '\n' ' ')
@@ -155,10 +166,18 @@ manual_step() {  # $1 = Rolle, $2 = Prompt-Pfad
 
 escalate() {  # $1 = ID, $2 = Quelle
   set_status "$1" "escalated"
+  # Nicht verifizierte Reste der eskalierten Task würden sonst im Diff der
+  # NÄCHSTEN Task auftauchen und deren Verifier-Urteil vergiften — deshalb
+  # rückt last-verified-sha dokumentiert vor (Parität zum PowerShell-Runner).
+  local kopf alt
+  kopf=$(git -C "$PROJECT_DIR" rev-parse HEAD)
+  alt=$(cat "$STATE_DIR/last-verified-sha" 2>/dev/null | tr -d '[:space:]')
+  printf '%s' "$kopf" > "$STATE_DIR/last-verified-sha"
   {
     echo ""
     echo "---"
     echo "Eskaliert am $(date '+%Y-%m-%d %H:%M') (Quelle: $2):"
+    echo "Nicht verifizierte Reste in Commits $(printf '%.8s' "$alt")..$(printf '%.8s' "$kopf") — bei Bedarf zurücksetzen."
     echo ""
     task_block "$1"
   } >> "$STATE_DIR/escalations.md"
@@ -175,6 +194,12 @@ if ! git -C "$PROJECT_DIR" rev-parse HEAD >/dev/null 2>&1; then
 fi
 if [ ! -f "$CFG" ]; then echo "FEHLER: loop.config.json fehlt."; exit 5; fi
 if [ ! -f "$TODO" ]; then echo "FEHLER: $TODO fehlt."; exit 5; fi
+# Gleiche Pflichtfeld-Prüfung wie im PowerShell-Runner (Exit 5 statt
+# stiller Defaults bei kaputter Config).
+for FELD in agent maxAttemptsPerTask maxIterationsPerRun agentTimeoutMinutes; do
+  if [ -z "$(cfg_scalar "$FELD")" ]; then echo "FEHLER: Pflichtfeld '$FELD' fehlt in loop.config.json"; exit 5; fi
+done
+grep -q '"agents"' "$CFG" || { echo "FEHLER: Pflichtfeld 'agents' fehlt in loop.config.json"; exit 5; }
 
 AGENT_NAME="${AGENT:-$(cfg_scalar agent)}"
 AGENT_CMD=$(extract_cmd "$AGENT_NAME")
@@ -186,6 +211,16 @@ VERIFIER_NAME=$(cfg_scalar verifierAgent); VERIFIER_NAME="${VERIFIER_NAME:-$AGEN
 [ -z "$VERIFIER_NAME" ] && VERIFIER_NAME="$AGENT_NAME"
 VERIFIER_CMD=$(extract_cmd "$VERIFIER_NAME")
 VERIFIER_ENABLED=$(cfg_scalar verifierEnabled); VERIFIER_ENABLED="${VERIFIER_ENABLED:-true}"
+if [ "$VERIFIER_ENABLED" = "true" ] && [ "$MANUAL" -eq 0 ] && [ -z "$VERIFIER_CMD" ]; then
+  echo "FEHLER: Verifier-Preset '$VERIFIER_NAME' fehlt oder hat kein cmd (loop.config.json)."
+  exit 5
+fi
+# {PROMPT_TEXT} ist nicht mehr unterstützt (Shell-Injection / Prompt-Verstümmelung).
+case "$AGENT_CMD$VERIFIER_CMD" in
+  *'{PROMPT_TEXT}'*)
+    echo "FEHLER: Ein Preset verwendet {PROMPT_TEXT} — nicht mehr unterstützt. Bitte auf {PROMPT_FILE} umstellen, z. B.:  claude -p ... < \"{PROMPT_FILE}\""
+    exit 5 ;;
+esac
 
 MAX_ITER=$(cfg_scalar maxIterationsPerRun); MAX_ITER="${MAX_ITER:-20}"
 [ "$MAX_ITER_OVERRIDE" -gt 0 ] && MAX_ITER="$MAX_ITER_OVERRIDE"

@@ -76,10 +76,15 @@ fi
 
 # 5) Claude-Code-Extras
 if [ "$AGENT" = "claude-code" ]; then
-  cp "$QUELLE/runners/claude-code/stop-gate.ps1" "$ZIEL_LOOP/stop-gate.ps1"
+  cp "$QUELLE/runners/claude-code/stop-gate.sh" "$ZIEL_LOOP/stop-gate.sh"
+  chmod +x "$ZIEL_LOOP/stop-gate.sh" 2>/dev/null
   mkdir -p "$TARGET/.claude/agents"
-  cp "$QUELLE/runners/claude-code/agents/loop-verifier.md" "$TARGET/.claude/agents/loop-verifier.md"
-  echo "  - Subagent loop-verifier nach .claude/agents/ installiert."
+  if [ -f "$TARGET/.claude/agents/loop-verifier.md" ]; then
+    echo "  - HINWEIS: .claude/agents/loop-verifier.md existiert bereits — NICHT überschrieben."
+  else
+    cp "$QUELLE/runners/claude-code/agents/loop-verifier.md" "$TARGET/.claude/agents/loop-verifier.md"
+    echo "  - Subagent loop-verifier nach .claude/agents/ installiert."
+  fi
   SETTINGS="$TARGET/.claude/settings.json"
   if [ ! -f "$SETTINGS" ]; then
     cp "$QUELLE/runners/claude-code/settings-template.json" "$SETTINGS"

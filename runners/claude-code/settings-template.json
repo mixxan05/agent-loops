@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/loop/stop-gate.ps1\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/loop/stop-gate.sh\""
           }
         ]
       }
