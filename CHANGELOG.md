@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/).
 
+## [0.1.2] — 2026-08-30
+
+First release verified against a **real Claude Code agent** instead of the scripted mock. The run immediately exposed a production-blocking defect in the default preset that the mock demo structurally could not catch: the mock is a PowerShell script and never passes through Claude Code's permission layer.
+
+### Fixed (critical)
+
+- **`claude-code` preset could not execute quality gates — no task could ever reach `done`.** The shipped command used `--permission-mode acceptEdits` alone. Per the [Claude Code docs](https://code.claude.com/docs/en/headless#auto-approve-tools), that mode writes files and auto-approves common filesystem commands, but *"apart from the read-only command set, other shell commands and network requests still need an `--allowedTools` entry or a `permissions.allow` rule."* Gate commands (`pytest`, `npm test`, builds) are exactly those. The worker was therefore blocked at step 6 of `PROMPT.md`, never reached the commit in step 7, and every task escalated after three attempts. The preset now passes `--allowedTools Bash,Read,Edit,Write,Glob,Grep`.
+
+  Measured on Claude Code 2.1.245, each via a real `claude -p` call:
+
+  | Command | Configuration | Result |
+  |---|---|---|
+  | `git status --short` | `acceptEdits` only | allowed (read-only command set) |
+  | `python -m pytest -q` | `acceptEdits` only | **denied** |
+  | `python -m pytest -q` | `permissions.allow`, untrusted workspace | **denied** |
+  | `python -m pytest -q` | `--allowedTools` | allowed |
+
+### Documentation
+
+- README (EN/DE): the preset table now carries the working command, plus a new section explaining why `--allowedTools` is mandatory and why it is preferable to a `permissions.allow` rule — allow-rules in a project's `.claude/settings.json` are **silently ignored until the workspace is trusted** (`Ignoring N permissions.allow entries […] this workspace has not been trusted`), and a `-p` session never displays a trust dialog. The CLI flag has no such dependency and works in a freshly cloned repo.
+- `loop.config.json`: the `claude-code` preset carries an inline `_hinweis` stating that `--allowedTools` is mandatory, so the reason survives when someone edits the command.
+
 ## [0.1.1] — 2026-07-02
 
 Hardening release after a full adversarial review (two independent reviewers + fresh-clone functional verification of every code path). All findings below were empirically reproduced before fixing.

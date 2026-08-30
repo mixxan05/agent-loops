@@ -6,7 +6,7 @@
   "verifierEnabled": true,
   "verifierAgent": "",
   "agents": {
-    "claude-code": { "cmd": "claude -p --permission-mode acceptEdits --max-turns 80 < \"{PROMPT_FILE}\"" },
+    "claude-code": { "cmd": "claude -p --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --max-turns 80 < \"{PROMPT_FILE}\"", "_hinweis": "--allowedTools ist PFLICHT: acceptEdits allein erlaubt nur Dateiedits und schreibgeschützte Befehle — Gates (pytest/npm/build) würden abgewiesen und keine Task könnte je 'done' werden" },
     "codex": { "cmd": "codex exec --full-auto - < \"{PROMPT_FILE}\"", "_hinweis": "'-' liest den Prompt von stdin — bitte gegen die installierte Codex-Version prüfen (codex exec --help)" },
     "cursor": { "cmd": "cursor-agent -p --force < \"{PROMPT_FILE}\"", "_hinweis": "Prompt kommt über stdin — bitte gegen die installierte Cursor-Version prüfen (cursor-agent --help)" },
     "kimi": { "cmd": "kimi < \"{PROMPT_FILE}\"", "_hinweis": "Bitte gegen die installierte KimiCode-Version prüfen (kimi --help)" },

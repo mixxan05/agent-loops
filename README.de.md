@@ -88,7 +88,7 @@ Der Agent ist reine Konfiguration in `loop/loop.config.json` — Tool-Wechsel = 
 
 | Preset | Befehl | Anmerkung |
 |---|---|---|
-| `claude-code` | `claude -p --permission-mode acceptEdits --max-turns 80 < "{PROMPT_FILE}"` | volle native Integration (Stop-Hook, Verifier-Subagent) |
+| `claude-code` | `claude -p --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --max-turns 80 < "{PROMPT_FILE}"` | volle native Integration (Stop-Hook, Verifier-Subagent). **`--allowedTools` ist Pflicht** — siehe unten |
 | `codex` | `codex exec --full-auto - < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`codex exec --help`) |
 | `cursor` | `cursor-agent -p --force < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`cursor-agent --help`) |
 | `kimi` | `kimi < "{PROMPT_FILE}"` | **Flags gegen die installierte Version prüfen** (`kimi --help`) |
@@ -96,6 +96,10 @@ Der Agent ist reine Konfiguration in `loop/loop.config.json` — Tool-Wechsel = 
 | `custom` | frei | jede aktuelle oder zukünftige CLI |
 
 Platzhalter: `{PROMPT_FILE}`, `{PROJECT_DIR}`, `{LOOP_DIR}`. Prompts werden immer als **Datei** übergeben (stdin-Redirect) — ein `{PROMPT_TEXT}`-Platzhalter wird bewusst nicht unterstützt: `cmd.exe` verwirft bei mehrzeiligen Argumenten stillschweigend alles ab Zeile 2, und `bash -c` würde Backticks im Prompt ausführen. Der Runner verweigert mit Exit 5 den Start, wenn ein Preset ihn noch verwendet.
+
+**Warum `--allowedTools` bei Claude Code Pflicht ist.** Ein Permission-Mode allein genügt nicht. Laut [Claude-Code-Dokumentation](https://code.claude.com/docs/en/headless#auto-approve-tools) schreibt `acceptEdits` Dateien ohne Rückfrage und winkt gängige Dateisystem-Befehle durch, aber: *„Apart from the read-only command set, other shell commands and network requests still need an `--allowedTools` entry or a `permissions.allow` rule."* Genau dazu gehören deine Gates (`pytest`, `npm test`, ein Build). Ohne das Flag kann der Worker Schritt 6 aus `PROMPT.md` nicht ausführen, erreicht nie den Commit in Schritt 7 — und **jede Task eskaliert nach drei Versuchen**. Der Loop produziert dann ausschließlich Eskalationen.
+
+`--allowedTools` ist einer `permissions.allow`-Regel in `.claude/settings.json` aus einem zweiten Grund vorzuziehen: Allow-Regeln aus einer Projekt-Settings-Datei werden **ignoriert, solange der Workspace nicht als vertrauenswürdig markiert ist** (`Ignoring N permissions.allow entries […] this workspace has not been trusted`) — und eine `-p`-Sitzung zeigt nie einen Trust-Dialog. Das CLI-Flag hat diese Abhängigkeit nicht und funktioniert in einem frisch geklonten Repo.
 
 **Gemischte Flotten:** Worker und Verifier laufen als getrennte, frische Aufrufe und können verschiedene Presets nutzen (`verifierAgent`) — z. B. Codex implementiert, Claude verifiziert.
 
