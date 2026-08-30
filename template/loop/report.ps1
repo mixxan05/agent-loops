@@ -91,8 +91,13 @@ if (Test-Path $diffPfad) {
 $verdict = Lies (Join-Path $StateDir "verdict.md")
 if ($verdict -eq "") { $verdict = $null }
 
+# Zeitstempel kulturunabhängig erzeugen: ":" ist in .NET-Formatzeichenketten der
+# kulturabhängige Zeittrenner (unter fi-FI etwa "."). InvariantCulture hält das
+# Format stabil — und damit deckungsgleich mit "date +%H:%M" im Bash-Generator.
+$erzeugt = (Get-Date).ToString("yyyy-MM-dd HH:mm", [System.Globalization.CultureInfo]::InvariantCulture)
+
 $daten = [ordered]@{
-    erzeugt          = (Get-Date -Format "yyyy-MM-dd HH:mm")
+    erzeugt          = $erzeugt
     projekt          = (Split-Path $ProjectDir -Leaf)
     loopAn           = (Test-Path (Join-Path $StateDir "loop.enabled"))
     laufAktiv        = [bool]$LaufAktiv
@@ -119,10 +124,17 @@ $daten = [ordered]@{
 
 $json = $daten | ConvertTo-Json -Depth 6 -Compress
 
-# SICHERHEITSKRITISCH: "</" maskieren, damit ein "</script>" aus Agenten-Text
-# den Datenblock nicht aufbricht. "\/" ist in JSON-Zeichenketten gültig und
-# verändert den geparsten Wert nicht.
-$json = $json.Replace("</", "<\/")
+# SICHERHEITSKRITISCH: jedes "<" maskieren. Das deckt zwei verschiedene
+# Ausbruchswege aus dem Datenblock ab:
+#   1. Ein "</script>" im Agenten-Text beendet den Block direkt.
+#   2. Ein "<!--" gefolgt von "<script" (ohne "-->" oder "</script") schiebt den
+#      HTML-Tokenizer in den Zustand "script data double escaped". Er frisst dann
+#      den Rest der Seite, JSON.parse läuft nie, und die Seite bleibt ohne jede
+#      Fehlermeldung leer. Genau dieses Muster entsteht, wenn der bei 200 KB
+#      abgeschnittene Diff über eine HTML-Datei mitten im Text endet.
+# "\u003c" ist in JSON-Zeichenketten gültig und liefert beim Parsen wieder "<";
+# der geparste Wert ändert sich also nicht.
+$json = $json.Replace("<", "\u003c")
 
 $templatePfad = Join-Path $LoopDir "report-template.html"
 if (-not (Test-Path $templatePfad)) {
