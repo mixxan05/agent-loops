@@ -120,11 +120,11 @@ window.LOOP_DATA = (function () {
   function parseTasks(roh) {
     if (!roh) { return []; }
     var zeilen = String(roh).split(/\r?\n/);
-    var kopf = /^##\s+(T-[0-9A-Za-z_-]+):\s*(.*?)\s*\[status:\s*([A-Za-z-]+)\]\s*(?:\[critical:\s*(\w+)\])?\s*$/;
+    var kopf = /^##\s+(T-\d+):\s*(.*?)\s*\[status:\s*([A-Za-z-]+)\]\s*(?:\[critical:\s*(\w+)\])?\s*$/;
     var tasks = [], akt = null, feld = null, aktFeedback = null;
 
     function schliesse() {
-      if (akt) { tasks.push(akt); }
+      if (akt && !tasks.some(function (t) { return t.id === akt.id; })) { tasks.push(akt); }
       akt = null; feld = null; aktFeedback = null;
     }
 
@@ -138,6 +138,8 @@ window.LOOP_DATA = (function () {
       }
       if (!akt) { continue; }
 
+      // Blockstarter zuerst — sie müssen auch innerhalb eines laufenden
+      // Feedbacktextes noch erkannt werden.
       var fb = z.match(/^\*\*Feedback Versuch\s+(\d+)\s*\(Quelle:\s*([^)]*)\)\:\*\*\s*(.*)$/);
       if (fb) {
         aktFeedback = { versuch: parseInt(fb[1], 10), quelle: fb[2].trim(), text: fb[3] };
@@ -145,20 +147,31 @@ window.LOOP_DATA = (function () {
         feld = "feedback";
         continue;
       }
+      var mb = z.match(/^\*\*Blocker:\*\*\s*(.*)$/);
+      if (mb) {
+        aktFeedback = { versuch: 0, quelle: "blocker", text: mb[1] };
+        akt.feedback.push(aktFeedback);
+        feld = "feedback";
+        continue;
+      }
+
+      // Fortsetzung MUSS vor den Feldmatchern stehen: sonst ersetzt eine Zeile
+      // "**Scope:** ..." innerhalb eines Feedback- oder Blockertextes das echte
+      // Scope-Feld der Task — stille Verfälschung statt bloßem Verlust.
+      if (feld === "feedback" && aktFeedback) {
+        if (z.trim() !== "") { aktFeedback.text += (aktFeedback.text ? "\n" : "") + z; }
+        continue;
+      }
+
       var mz = z.match(/^\*\*Ziel:\*\*\s*(.*)$/);
       if (mz) { akt.ziel = mz[1]; feld = "ziel"; aktFeedback = null; continue; }
       if (/^\*\*Akzeptanz:\*\*/.test(z)) { feld = "akzeptanz"; aktFeedback = null; continue; }
       var ms = z.match(/^\*\*Scope:\*\*\s*(.*)$/);
       if (ms) { akt.scope = ms[1]; feld = "scope"; aktFeedback = null; continue; }
-      var mb = z.match(/^\*\*Blocker:\*\*\s*(.*)$/);
-      if (mb) { akt.feedback.push({ versuch: 0, quelle: "blocker", text: mb[1] }); feld = null; continue; }
 
       if (feld === "akzeptanz") {
         var mk = z.match(/^-\s*\[([ xX])\]\s*(.*)$/);
         if (mk) { akt.akzeptanz.push({ erledigt: mk[1].toLowerCase() === "x", text: mk[2] }); continue; }
-      }
-      if (feld === "feedback" && aktFeedback && z.trim() !== "") {
-        aktFeedback.text += (aktFeedback.text ? "\n" : "") + z;
       }
     }
     schliesse();
