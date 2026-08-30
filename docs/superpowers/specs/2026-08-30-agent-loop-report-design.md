@@ -117,6 +117,10 @@ Das Formular **schreibt nicht** in `todo.md`. Der Anwender fügt den Block selbs
 
 **Keine HTML-Interpretation fremder Inhalte.** Feedback-Blöcke, Blocker-Notizen und Verifier-Begründungen stammen vom Agenten, nicht vom Anwender — im Verifikationslauf vom 2026-08-30 hat der Worker selbstständig einen mehrzeiligen Blocker in `todo.md` geschrieben. Solcher Text wird ausschließlich über `textContent` gesetzt, nie über `innerHTML`. Formatierung entsteht allein aus Strukturdaten, die der Generator selbst erzeugt. Damit kann kein Agent Markup oder Skript in die Ansicht einschleusen.
 
+**Das JSON liegt in einem eigenen Datenblock, nicht in einer Zuweisung.** Die Daten stehen in `<script type="application/json" id="loop-daten">`; das Skript liest sie mit `JSON.parse(...)` in einem `try/catch`. Zwei Gründe: Eine Zuweisung der Form `window.LOOP_DATA = /*Platzhalter*/ null;` ergäbe nach der Ersetzung `= {…} null;` und damit einen Syntaxfehler, der die gesamte Seite lahmlegt. Und ein Datenblock wird vom Browser nicht ausgeführt.
+
+Daraus folgt eine zwingende Maskierung: Beide Generatoren ersetzen im fertigen JSON jedes `</` durch `<\/`, bevor sie es einsetzen. Andernfalls beendet ein `</script>` aus Agenten-Text den Datenblock vorzeitig — der nachfolgende Text landet dann als aktives Markup im Dokument. `\/` ist in JSON-Zeichenketten gültig und verändert den geparsten Wert nicht.
+
 **Größenbegrenzung.** Der Diff wird bei 200 KB abgeschnitten, `diffGekuerzt` auf `true` gesetzt und in der Ansicht auf `loop/state/current-diff.patch` verwiesen. `git log` liefert maximal 20 Einträge.
 
 **Fehlendes Template** führt zu einer Warnung, nicht zum Abbruch.
