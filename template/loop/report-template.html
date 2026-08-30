@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Agent Loop — Report</title>
+</head>
+<body>
+<div id="app">Wird geladen …</div>
+<script type="application/json" id="loop-daten">/*{{LOOP_DATA}}*/</script>
+<script>
+window.LOOP_DATA = (function () {
+  try { return JSON.parse(document.getElementById("loop-daten").textContent); }
+  catch (e) { return null; }
+})();
+document.getElementById("app").textContent =
+  "Daten geladen: " + (window.LOOP_DATA ? "ja" : "nein");
+</script>
+</body>
+</html>
