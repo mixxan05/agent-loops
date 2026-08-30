@@ -113,6 +113,117 @@ window.LOOP_DATA = (function () {
   var st = document.getElementById("status");
   st.appendChild(kopf);
   st.appendChild(el("div", "zaehler", "Projekt: " + D.projekt));
+
+  // ---------------- Taskblock-Parser ----------------
+  // Format siehe Toolkit-Spec §5. Die Statuszeile wird wie in beiden Runnern
+  // am Zeilenende verankert, damit ein "[status: done]" im Titel nicht stört.
+  function parseTasks(roh) {
+    if (!roh) { return []; }
+    var zeilen = String(roh).split(/\r?\n/);
+    var kopf = /^##\s+(T-[0-9A-Za-z_-]+):\s*(.*?)\s*\[status:\s*([A-Za-z-]+)\]\s*(?:\[critical:\s*(\w+)\])?\s*$/;
+    var tasks = [], akt = null, feld = null, aktFeedback = null;
+
+    function schliesse() {
+      if (akt) { tasks.push(akt); }
+      akt = null; feld = null; aktFeedback = null;
+    }
+
+    for (var i = 0; i < zeilen.length; i++) {
+      var z = zeilen[i], m = z.match(kopf);
+      if (m) {
+        schliesse();
+        akt = { id: m[1], titel: m[2], status: m[3], kritisch: (m[4] || "no") === "yes",
+                ziel: "", akzeptanz: [], scope: "", feedback: [] };
+        continue;
+      }
+      if (!akt) { continue; }
+
+      var fb = z.match(/^\*\*Feedback Versuch\s+(\d+)\s*\(Quelle:\s*([^)]*)\)\:\*\*\s*(.*)$/);
+      if (fb) {
+        aktFeedback = { versuch: parseInt(fb[1], 10), quelle: fb[2].trim(), text: fb[3] };
+        akt.feedback.push(aktFeedback);
+        feld = "feedback";
+        continue;
+      }
+      var mz = z.match(/^\*\*Ziel:\*\*\s*(.*)$/);
+      if (mz) { akt.ziel = mz[1]; feld = "ziel"; aktFeedback = null; continue; }
+      if (/^\*\*Akzeptanz:\*\*/.test(z)) { feld = "akzeptanz"; aktFeedback = null; continue; }
+      var ms = z.match(/^\*\*Scope:\*\*\s*(.*)$/);
+      if (ms) { akt.scope = ms[1]; feld = "scope"; aktFeedback = null; continue; }
+      var mb = z.match(/^\*\*Blocker:\*\*\s*(.*)$/);
+      if (mb) { akt.feedback.push({ versuch: 0, quelle: "blocker", text: mb[1] }); feld = null; continue; }
+
+      if (feld === "akzeptanz") {
+        var mk = z.match(/^-\s*\[([ xX])\]\s*(.*)$/);
+        if (mk) { akt.akzeptanz.push({ erledigt: mk[1].toLowerCase() === "x", text: mk[2] }); continue; }
+      }
+      if (feld === "feedback" && aktFeedback && z.trim() !== "") {
+        aktFeedback.text += (aktFeedback.text ? "\n" : "") + z;
+      }
+    }
+    schliesse();
+    return tasks;
+  }
+  window.LOOP_UI.parseTasks = parseTasks;
+
+  var ALLE = parseTasks(D.roh && D.roh.todo);
+
+  // ---------------- Gemeinsame Task-Karte ----------------
+  var MARKE = { "open": ["m-offen", "offen"], "in-progress": ["m-arbeit", "in Arbeit"],
+                "done": ["m-fertig", "erledigt"], "escalated": ["m-eskaliert", "eskaliert"] };
+
+  function taskKarte(task, warnung) {
+    var karte = el("div", "karte" + (warnung ? " warnung" : ""));
+    var zeile = el("div", "zeile");
+    zeile.appendChild(el("span", "kennung", task.id));
+    zeile.appendChild(el("span", "titel", task.titel));
+    if (task.kritisch) { zeile.appendChild(el("span", "marke m-eskaliert", "kritisch")); }
+    var mk = MARKE[task.status] || ["m-offen", task.status];
+    zeile.appendChild(el("span", "marke " + mk[0], mk[1]));
+    var n = D.versuche && D.versuche[task.id];
+    if (n) { zeile.appendChild(el("span", "zaehler", "Versuch " + n + "/" + D.maxVersuche)); }
+    karte.appendChild(zeile);
+
+    var det = el("details");
+    var erledigt = task.akzeptanz.filter(function (a) { return a.erledigt; }).length;
+    det.appendChild(el("summary", null,
+      "Ziel · Akzeptanz (" + erledigt + "/" + task.akzeptanz.length + ") · Scope"
+      + (task.feedback.length ? " · " + task.feedback.length + " Rückmeldung(en)" : "")));
+
+    if (task.ziel) { det.appendChild(el("div", null, "Ziel: " + task.ziel)); }
+    if (task.akzeptanz.length) {
+      var ul = el("ul");
+      task.akzeptanz.forEach(function (a) {
+        ul.appendChild(el("li", null, (a.erledigt ? "✓ " : "○ ") + a.text));
+      });
+      det.appendChild(ul);
+    }
+    if (task.scope) { det.appendChild(el("div", "zaehler", "Scope: " + task.scope)); }
+    task.feedback.forEach(function (f) {
+      det.appendChild(el("div", "zaehler",
+        f.quelle === "blocker" ? "Blocker" : "Versuch " + f.versuch + " (" + f.quelle + ")"));
+      det.appendChild(el("pre", null, f.text));
+    });
+    karte.appendChild(det);
+    return karte;
+  }
+  window.LOOP_UI.taskKarte = taskKarte;
+
+  // ---------------- Backlog ----------------
+  var offen = ALLE.filter(function (t) { return t.status === "open" || t.status === "in-progress"; });
+  var bl = document.getElementById("backlog");
+  bl.appendChild(el("h2", null, "Backlog"));
+  if (offen.length === 0) {
+    bl.appendChild(el("div", "leer", "Keine offenen Tasks."));
+  } else {
+    offen.forEach(function (t) { bl.appendChild(taskKarte(t, false)); });
+  }
+
+  // Zählwerk in der Statusleiste nachtragen
+  var fertig = ALLE.filter(function (t) { return t.status === "done"; }).length;
+  var esk = ALLE.filter(function (t) { return t.status === "escalated"; }).length;
+  document.getElementById("status").appendChild(el("div", "zaehler",
+    fertig + " verifiziert · " + offen.length + " offen · " + esk + " eskaliert"));
 })();
 </script>
 </body>
