@@ -2,18 +2,118 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Loop — Report</title>
+<style>
+  :root {
+    --hg: #ffffff; --vg: #1a1a1a; --gedaempft: #6b7280; --rahmen: #e5e7eb;
+    --karte: #f9fafb; --gruen: #059669; --rot: #dc2626; --gelb: #d97706; --blau: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --hg: #111317; --vg: #e5e7eb; --gedaempft: #9ca3af; --rahmen: #2a2f3a;
+      --karte: #191d24; --gruen: #34d399; --rot: #f87171; --gelb: #fbbf24; --blau: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--hg); color: var(--vg);
+    font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  .huelle { max-width: 62rem; margin: 0 auto; padding: 0 1rem 4rem; }
+  header {
+    position: sticky; top: 0; z-index: 10; background: var(--hg);
+    border-bottom: 1px solid var(--rahmen); padding: .75rem 0; margin-bottom: 1.5rem;
+  }
+  .kopfzeile { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: baseline; }
+  .punkt { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .4rem; }
+  .an { background: var(--gruen); } .aus { background: var(--gedaempft); }
+  .zaehler { color: var(--gedaempft); font-size: .875rem; }
+  h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em;
+       color: var(--gedaempft); margin: 2rem 0 .75rem; }
+  .karte { background: var(--karte); border: 1px solid var(--rahmen);
+           border-radius: .5rem; padding: .75rem 1rem; margin-bottom: .5rem; }
+  .karte.warnung { border-left: 3px solid var(--gelb); }
+  .zeile { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+  .kennung { font-family: ui-monospace, Consolas, monospace; color: var(--gedaempft); }
+  .titel { font-weight: 600; flex: 1; min-width: 12rem; }
+  .marke { font-size: .78rem; padding: .1rem .5rem; border-radius: 1rem; border: 1px solid var(--rahmen); }
+  .m-offen { color: var(--gedaempft); }
+  .m-arbeit { color: var(--blau); border-color: var(--blau); }
+  .m-fertig { color: var(--gruen); border-color: var(--gruen); }
+  .m-eskaliert { color: var(--rot); border-color: var(--rot); }
+  details > summary { cursor: pointer; color: var(--gedaempft); font-size: .875rem; margin-top: .5rem; }
+  details[open] > summary { margin-bottom: .5rem; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: .8125rem;
+        background: var(--hg); border: 1px solid var(--rahmen); border-radius: .375rem;
+        padding: .625rem; overflow-x: auto; margin: .375rem 0; }
+  .leer { color: var(--gedaempft); font-style: italic; }
+  .schalter { font-size: .8125rem; color: var(--gedaempft); display: flex; align-items: center; gap: .35rem; }
+  a { color: var(--blau); }
+</style>
 </head>
 <body>
-<div id="app">Wird geladen …</div>
+<div class="huelle">
+  <header><div id="status"></div></header>
+  <main>
+    <div id="posteingang"></div>
+    <div id="backlog"></div>
+    <div id="verifiziert"></div>
+    <div id="formular"></div>
+    <div id="lessons"></div>
+  </main>
+</div>
+
 <script type="application/json" id="loop-daten">/*{{LOOP_DATA}}*/</script>
 <script>
 window.LOOP_DATA = (function () {
   try { return JSON.parse(document.getElementById("loop-daten").textContent); }
   catch (e) { return null; }
 })();
-document.getElementById("app").textContent =
-  "Daten geladen: " + (window.LOOP_DATA ? "ja" : "nein");
+
+(function () {
+  "use strict";
+  var D = window.LOOP_DATA;
+
+  // --- Sichere Element-Erzeugung: NIEMALS innerHTML mit fremdem Text ---
+  function el(tag, klasse, text) {
+    var e = document.createElement(tag);
+    if (klasse) { e.className = klasse; }
+    if (text !== undefined && text !== null) { e.textContent = String(text); }
+    return e;
+  }
+  function setzeText(ziel, text) { ziel.textContent = text === null || text === undefined ? "" : String(text); }
+  window.LOOP_UI = { el: el, setzeText: setzeText };
+
+  if (!D) {
+    document.getElementById("status").appendChild(
+      el("div", "leer", "Keine Daten eingebettet — bitte report.ps1 bzw. report.sh ausführen."));
+    return;
+  }
+
+  // ---------------- Statusleiste ----------------
+  var kopf = el("div", "kopfzeile");
+
+  var zustand = el("div");
+  zustand.appendChild(el("span", "punkt " + (D.loopAn ? "an" : "aus")));
+  zustand.appendChild(el("strong", null, D.loopAn ? "Loop AN" : "Loop AUS"));
+  if (D.laufAktiv) { zustand.appendChild(el("span", "zaehler", " · Lauf aktiv")); }
+  kopf.appendChild(zustand);
+
+  if (D.aktuelleTask) {
+    var t = D.aktuelleTask + " · Versuch " + D.aktuellerVersuch;
+    if (D.maxVersuche) { t += "/" + D.maxVersuche; }
+    if (D.iteration) { t += " · Iteration " + D.iteration + "/" + D.maxIterationen; }
+    kopf.appendChild(el("div", "zaehler", t));
+  }
+
+  kopf.appendChild(el("div", "zaehler", "Agent: " + (D.agent || "—") + " · Verifier: " + (D.verifier || "—")));
+  kopf.appendChild(el("div", "zaehler", "Stand: " + D.erzeugt));
+
+  var st = document.getElementById("status");
+  st.appendChild(kopf);
+  st.appendChild(el("div", "zaehler", "Projekt: " + D.projekt));
+})();
 </script>
 </body>
 </html>
