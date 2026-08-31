@@ -246,7 +246,23 @@ if (-not (Test-Path $shaPath)) {
     Write-Utf8 $shaPath ((Invoke-Git "rev-parse HEAD").Out.Trim())
 }
 
+# Report-Erzeugung: bewusst fail-open — ein Fehler hier darf den Lauf nie beeinflussen.
+function Update-Report([int]$Iter, [string]$TaskId, [int]$Vers, [bool]$Aktiv) {
+    try {
+        $skript = Join-Path $LoopDir "report.ps1"
+        if (-not (Test-Path $skript)) { return }
+        $argumente = @("-NoProfile","-ExecutionPolicy","Bypass","-File",$skript,
+                       "-ProjectDir",$ProjectDir,"-Iteration",$Iter,"-Versuch",$Vers)
+        if ($TaskId -ne "") { $argumente += @("-AktuelleTask",$TaskId) }
+        if ($Aktiv) { $argumente += "-LaufAktiv" }
+        & powershell @argumente | Out-Null
+    } catch {
+        Write-Output "  - Hinweis: Report konnte nicht erzeugt werden ($($_.Exception.Message))."
+    }
+}
+
 Write-Output "Agent Loop gestartet — Projekt: $ProjectDir | Agent: $agentName | Verifier: $(if ($verifierEnabled) { $verifierName } else { 'deaktiviert' }) | max. $maxIter Iterationen"
+Update-Report 0 "" 0 $true
 
 # ------------------------------------------------------------ Hauptschleife
 $iteration = 0
@@ -344,6 +360,7 @@ while ($true) {
         if ($attempts.ContainsKey($task.Id)) { $attempts.Remove($task.Id); Save-Attempts $attemptsPath $attempts }
         $erledigt += $task.Id
         Write-Output "  -> ERFOLG: Gates grün, Verifier PASS — verifiziert bei $($headSha.Substring(0,8))"
+        Update-Report $iteration "" 0 $true
     } else {
         Add-TaskFeedback $TodoPath $task.Id $versuch $fehlerQuelle $fehlerText
         $attempts[$task.Id] = $versuch; Save-Attempts $attemptsPath $attempts
@@ -358,9 +375,11 @@ while ($true) {
             Append-Utf8 (Join-Path $StateDir "escalations.md") "`n---`nEskaliert am $(Get-Date -Format 'yyyy-MM-dd HH:mm') (Quelle: $fehlerQuelle):`nNicht verifizierte Reste in Commits $($shaAltEsk.Substring(0,8))..$($headSha.Substring(0,8)) — bei Bedarf zurücksetzen.`n`n$(Get-TaskBlock $TodoPath $task.Id)`n"
             $eskaliert += $task.Id
             Write-Output "  -> FEHLVERSUCH ($fehlerQuelle), Versuch $versuch/$maxAttempts — ESKALIERT"
+            Update-Report $iteration $task.Id $versuch $true
         } else {
             Set-TaskStatus $TodoPath $task.Id "open"
             Write-Output "  -> FEHLVERSUCH ($fehlerQuelle), Versuch $versuch/$maxAttempts — Feedback in todo.md geschrieben"
+            Update-Report $iteration $task.Id $versuch $true
         }
     }
 }
@@ -368,6 +387,10 @@ while ($true) {
 # ------------------------------------------------------------ Zusammenfassung
 Write-Output ""
 Write-Output "=============================================="
+# Laufende Task ist beendet — sonst zeigt ein späterer manueller Report-Aufruf
+# die letzte Task als vermeintlich aktiv ("Versuch 0/3").
+Remove-Item (Join-Path $StateDir "current-task.txt") -ErrorAction SilentlyContinue
+Update-Report $iteration "" 0 $false
 Write-Output " Agent Loop beendet nach $iteration Iteration(en)"
 Write-Output "   Verifiziert erledigt: $(if ($erledigt.Count) { $erledigt -join ', ' } else { 'keine' })"
 Write-Output "   Eskaliert (deine Inbox: loop/state/escalations.md): $(if ($eskaliert.Count) { $eskaliert -join ', ' } else { 'keine' })"

@@ -230,7 +230,17 @@ TIMEOUT_MIN=$(cfg_scalar agentTimeoutMinutes); TIMEOUT_MIN="${TIMEOUT_MIN:-30}"
 [ -f "$STATE_DIR/last-verified-sha" ] || git -C "$PROJECT_DIR" rev-parse HEAD > "$STATE_DIR/last-verified-sha"
 
 if [ "$VERIFIER_ENABLED" = "true" ]; then VER_ANZEIGE="$VERIFIER_NAME"; else VER_ANZEIGE="deaktiviert"; fi
+# Report-Erzeugung: fail-open, darf den Lauf niemals beeinflussen.
+update_report() {  # $1=Iteration $2=TaskId $3=Versuch $4=aktiv(true/false)
+  [ -f "$LOOP_DIR/report.sh" ] || return 0
+  local zusatz=""
+  [ "$4" = "true" ] && zusatz="--lauf-aktiv"
+  bash "$LOOP_DIR/report.sh" --project-dir "$PROJECT_DIR"        --iteration "${1:-0}" --aktuelle-task "${2:-}" --versuch "${3:-0}" $zusatz >/dev/null 2>&1     || echo "  - Hinweis: Report konnte nicht erzeugt werden."
+  return 0
+}
+
 echo "Agent Loop gestartet — Projekt: $PROJECT_DIR | Agent: $AGENT_NAME | Verifier: $VER_ANZEIGE | max. $MAX_ITER Iterationen"
+update_report 0 "" 0 true
 
 # ------------------------------------------------------------ Hauptschleife
 ITERATION=0; ERLEDIGT=""; ESKALIERT=""
@@ -310,6 +320,7 @@ while true; do
     attempts_write "$TASK_ID" 0
     ERLEDIGT="$ERLEDIGT $TASK_ID"
     echo "  -> ERFOLG: Gates grün, Verifier PASS — verifiziert bei $(printf '%.8s' "$HEAD_SHA")"
+    update_report "$ITERATION" "" 0 true
   else
     add_feedback "$TASK_ID" "$VERSUCH" "$QUELLE" "$TEXT"
     attempts_write "$TASK_ID" "$VERSUCH"
@@ -317,9 +328,11 @@ while true; do
       escalate "$TASK_ID" "$QUELLE"
       ESKALIERT="$ESKALIERT $TASK_ID"
       echo "  -> FEHLVERSUCH ($QUELLE), Versuch $VERSUCH/$MAX_ATTEMPTS — ESKALIERT"
+      update_report "$ITERATION" "$TASK_ID" "$VERSUCH" true
     else
       set_status "$TASK_ID" "open"
       echo "  -> FEHLVERSUCH ($QUELLE), Versuch $VERSUCH/$MAX_ATTEMPTS — Feedback in todo.md geschrieben"
+      update_report "$ITERATION" "$TASK_ID" "$VERSUCH" true
     fi
   fi
 done
@@ -327,6 +340,10 @@ done
 # ------------------------------------------------------------ Zusammenfassung
 echo ""
 echo "=============================================="
+# Laufende Task ist beendet — sonst zeigt ein späterer manueller Report-Aufruf
+# die letzte Task als vermeintlich aktiv ("Versuch 0/3").
+rm -f "$STATE_DIR/current-task.txt"
+update_report "$ITERATION" "" 0 false
 echo " Agent Loop beendet nach $ITERATION Iteration(en)"
 echo "   Verifiziert erledigt:${ERLEDIGT:- keine}"
 echo "   Eskaliert (deine Inbox: loop/state/escalations.md):${ESKALIERT:- keine}"
