@@ -3,6 +3,24 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Overview page `loop/report.html`** — a single self-contained HTML file bringing together backlog, the task in progress, verified work and escalations. Both runners generate it at three points of every run; while a run is active the page reloads itself every three seconds, giving a live view **without a server process and without a port**. Escalations sit at the top and the block disappears entirely when nothing is escalated, so a page without it means there is nothing to do. Includes a form that produces a correctly formatted task block for the clipboard — no write access to the state, which stays owned by the runner alone. No new dependencies. Design: `docs/superpowers/specs/2026-08-30-agent-loop-report-design.md`.
+- **`demo/verify-report.ps1`** checks a generated report against the design spec's criteria; with `-NachVollemLauf` it additionally asserts the expected end states of a full demo run. **`demo/verify-parity.sh`** proves that both generators emit structurally identical JSON — the critical point, since escaping differs between PowerShell and Bash.
+
+### Fixed
+
+- **Both runners now delete `loop/state/current-task.txt` when a run ends.** The file was written per iteration but never cleaned up, so a later manual report call showed the last task as if it were still active ("attempt 0/3").
+
+### Notes for contributors
+
+Two traps were found and fixed while building this, both worth knowing about:
+
+- `awk -v` expands escape sequences in the value it is given. A `\u003c` passed that way silently becomes `u003c`, which destroys the embedded JSON. The Bash generator therefore hands its data to awk through the environment (`ENVIRON`), which interprets nothing.
+- In Bash, the replacement string of `${var//pattern/replacement}` must come from a variable when it contains a backslash; written inline, the backslash is swallowed and the substitution silently does nothing.
+
 ## [0.1.2] — 2026-08-30
 
 First release verified against a **real Claude Code agent** instead of the scripted mock. The run immediately exposed a production-blocking defect in the default preset that the mock demo structurally could not catch: the mock is a PowerShell script and never passes through Claude Code's permission layer.

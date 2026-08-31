@@ -39,6 +39,8 @@ Required outcome (exit code 0, 6 iterations):
 
 Also verify the off-path: without the flag file, `run-loop.ps1` must exit `3` and `loop/stop-gate.sh` must exit `0` (pipe something into it, e.g. `echo '{}' | bash demo-run/loop/stop-gate.sh`). For fail-closed changes, run with `$env:MOCK_NO_VERDICT = "1"` — every task must then fail at the verifier stage. Note: the mock agent is a PowerShell script, so the demo needs Windows or `pwsh`.
 
+After a demo run, also verify the overview page: `.\demoerify-report.ps1 -ProjectDir .\demo-run -NachVollemLauf` (exit 0 = all checks passed). Without `-NachVollemLauf` two of the five spec criteria are skipped while still reporting exit 0, so pass the switch whenever a full run has just finished. To prove that both generators emit structurally identical JSON — the critical parity point, because escaping differs between PowerShell and Bash — run `bash demo/verify-parity.sh ./demo-run`.
+
 ## Windows Encoding Rules (learned the hard way)
 
 These are enforced conventions, not suggestions — see [tasks/lessons.md](tasks/lessons.md):

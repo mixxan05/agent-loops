@@ -23,6 +23,7 @@ Works natively with **Claude Code** and generically with **any agent CLI** (Open
 - [Agent Presets](#agent-presets)
 - [Configuration Reference](#configuration-reference)
 - [File Layout](#file-layout)
+- [The Overview Page](#the-overview-page)
 - [Claude Code Native Integration](#claude-code-native-integration)
 - [Writing Good Tasks and Gates](#writing-good-tasks-and-gates)
 - [Language Note](#language-note)
@@ -198,6 +199,9 @@ loop/
 ├── loop.config.json     # Presets and limits
 ├── run-loop.ps1 / .sh   # The runner (self-contained copy)
 ├── stop-gate.sh         # Claude Code stop hook (with -Agent claude-code)
+├── report.ps1 / .sh     # builds the overview page
+├── report-template.html # its template (all rendering lives here)
+├── report.html          # generated, gitignored — open by double-click
 ├── loop-on/off.cmd/.sh  # The switch
 ├── tasks/
 │   ├── todo.md          # Backlog: task blocks with goal/acceptance/scope
@@ -218,6 +222,17 @@ Task block format (parsed strictly by the runner):
 ```
 
 Status values: `open | in-progress | done | escalated`. The runner injects `**Feedback Versuch N (Quelle: gates|verifier|runner):**` blocks on failures — the next attempt reads them automatically.
+
+## The Overview Page
+
+Every run writes `loop/report.html` — a single self-contained file that brings together the backlog, the task being worked on right now, verified work and escalations. Open it by double-clicking; while a run is active it refreshes itself every three seconds (switchable off in the page).
+
+No server, no port, no dependencies: the data lives *inside* the file, so `file://` is enough. Without a running loop you can build it yourself with `loop
+eport.ps1 -ProjectDir .` or `bash loop/report.sh --project-dir .`.
+
+The page is read-only. It writes nothing — the "formulate a new task" form produces a ready-made Markdown block for your clipboard that you paste into `loop/tasks/todo.md` yourself. That keeps the runner the sole owner of the state.
+
+Escalations sit at the top, and the block disappears entirely when nothing is escalated: a page without it means there is nothing for you to do.
 
 ## Claude Code Native Integration
 

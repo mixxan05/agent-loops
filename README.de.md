@@ -133,6 +133,17 @@ Nach der Installation liegt alles unter `<projekt>/loop/` — Struktur und Task-
 
 Statuswerte: `open | in-progress | done | escalated`. Bei Fehlern fügt der Runner `**Feedback Versuch N (Quelle: gates|verifier|runner):**`-Blöcke ein — der nächste Versuch liest sie automatisch.
 
+## Übersichtsseite
+
+Jeder Lauf schreibt `loop/report.html` — eine einzelne, in sich geschlossene Datei, die Backlog, laufende Task, verifizierte Arbeit und Eskalationen zusammenführt. Öffne sie per Doppelklick; während ein Lauf aktiv ist, aktualisiert sie sich alle drei Sekunden von selbst (in der Seite abschaltbar).
+
+Kein Server, kein Port, keine Abhängigkeiten: Die Daten stecken *in* der Datei, deshalb genügt `file://`. Ohne laufenden Loop erzeugst du sie selbst mit `loop
+eport.ps1 -ProjectDir .` bzw. `bash loop/report.sh --project-dir .`.
+
+Die Seite ist reine Anzeige. Sie schreibt nichts — das Formular „Neue Task formulieren" erzeugt einen fertigen Markdown-Block für die Zwischenablage, den du selbst in `loop/tasks/todo.md` einfügst. Damit bleibt der Runner alleiniger Besitzer des Zustands.
+
+Eskalationen stehen ganz oben, und der Block entfällt vollständig, wenn nichts eskaliert ist: Eine Seite ohne ihn bedeutet, dass es für dich nichts zu tun gibt.
+
 ## Native Claude-Code-Integration
 
 Mit `-Agent claude-code` installiert der Installer zusätzlich:
