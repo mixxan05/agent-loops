@@ -84,9 +84,13 @@ if (Test-Path $gi) {
     $giInhalt = Read-Utf8 $gi
     if ($giInhalt -notmatch '(?m)^loop/state/') {
         Write-Utf8 $gi ($giInhalt.TrimEnd() + "`n`n" + $snippet)
-        Write-Output "  - .gitignore: loop/state/ ergänzt."
+        Write-Output "  - .gitignore: loop/state/ und loop/report.html ergänzt."
+    } elseif ($giInhalt -notmatch '(?m)^loop/report\.html') {
+        # Bestandsinstallation: state/ ist da, report.html fehlt noch
+        Write-Utf8 $gi ($giInhalt.TrimEnd() + "`n`n# Agent Loop — erzeugte Übersichtsseite`nloop/report.html`n")
+        Write-Output "  - .gitignore: loop/report.html ergänzt."
     } else {
-        Write-Output "  - .gitignore: loop/state/ bereits vorhanden."
+        Write-Output "  - .gitignore: Einträge bereits vorhanden."
     }
 } else {
     Write-Utf8 $gi $snippet

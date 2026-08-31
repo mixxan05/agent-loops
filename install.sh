@@ -67,11 +67,16 @@ abschnitt_anhaengen "$TARGET/CLAUDE.md" "$QUELLE/template/CLAUDE-abschnitt.md"
 # 4) .gitignore ergänzen (idempotent)
 GI="$TARGET/.gitignore"
 if [ -f "$GI" ] && grep -q '^loop/state/' "$GI"; then
-  echo "  - .gitignore: loop/state/ bereits vorhanden."
+  if grep -q '^loop/report\.html' "$GI"; then
+    echo "  - .gitignore: Einträge bereits vorhanden."
+  else
+    printf '\n# Agent Loop — erzeugte Übersichtsseite\nloop/report.html\n' >> "$GI"
+    echo "  - .gitignore: loop/report.html ergänzt."
+  fi
 else
   [ -f "$GI" ] && printf '\n' >> "$GI"
   cat "$QUELLE/template/gitignore-snippet.txt" >> "$GI"
-  echo "  - .gitignore: loop/state/ ergänzt."
+  echo "  - .gitignore: loop/state/ und loop/report.html ergänzt."
 fi
 
 # 5) Claude-Code-Extras
