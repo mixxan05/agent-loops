@@ -119,7 +119,7 @@ Das Formular **schreibt nicht** in `todo.md`. Der Anwender fügt den Block selbs
 
 **Das JSON liegt in einem eigenen Datenblock, nicht in einer Zuweisung.** Die Daten stehen in `<script type="application/json" id="loop-daten">`; das Skript liest sie mit `JSON.parse(...)` in einem `try/catch`. Zwei Gründe: Eine Zuweisung der Form `window.LOOP_DATA = /*Platzhalter*/ null;` ergäbe nach der Ersetzung `= {…} null;` und damit einen Syntaxfehler, der die gesamte Seite lahmlegt. Und ein Datenblock wird vom Browser nicht ausgeführt.
 
-Daraus folgt eine zwingende Maskierung: Beide Generatoren ersetzen im fertigen JSON jedes `</` durch `<\/`, bevor sie es einsetzen. Andernfalls beendet ein `</script>` aus Agenten-Text den Datenblock vorzeitig — der nachfolgende Text landet dann als aktives Markup im Dokument. `\/` ist in JSON-Zeichenketten gültig und verändert den geparsten Wert nicht.
+Daraus folgt eine zwingende Maskierung: Beide Generatoren ersetzen im fertigen JSON **jedes** `<` durch `\u003c`, bevor sie es einsetzen. Zwei Ausbruchswege sind belegt: Ein `</script>` aus Agenten-Text beendet den Datenblock vorzeitig, und ein `<!--` gefolgt von einem `<script` ohne schließendes `-->` schickt den HTML-Tokenizer in den Zustand *script data double escaped*, in dem er den gesamten Datenblock verschluckt — die Seite bleibt dann still auf „Wird geladen …" stehen (mit einem spezifikationstreuen Parser nachgewiesen). Eine Maskierung nur von `</` deckt den zweiten Fall nicht ab. `\u003c` ist in JSON-Zeichenketten gültig und liefert beim Parsen wieder `<`.
 
 **Größenbegrenzung.** Der Diff wird bei 200 KB abgeschnitten, `diffGekuerzt` auf `true` gesetzt und in der Ansicht auf `loop/state/current-diff.patch` verwiesen. `git log` liefert maximal 20 Einträge.
 

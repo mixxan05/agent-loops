@@ -255,8 +255,11 @@ if (Test-Path $attPfad) {
 }
 
 # --- Commits ---
+# %x7C ist der git-Platzhalter für "|". Ein literales Pipe-Zeichen würde von
+# cmd.exe als Operator geparst, der git-Aufruf schlüge mit Exit 255 fehl und
+# die Commit-Liste bliebe still leer.
 $commits = @()
-$logAus = GitAus "log --oneline -n 20 --format=%h|%s"
+$logAus = GitAus "log --oneline -n 20 --format=%h%x7C%s"
 if ($logAus -ne "") {
     foreach ($zeile in ($logAus -split "`r?`n")) {
         if ($zeile -match '^([0-9a-f]+)\|(.*)$') {
@@ -311,10 +314,12 @@ $daten = [ordered]@{
 
 $json = $daten | ConvertTo-Json -Depth 6 -Compress
 
-# SICHERHEITSKRITISCH: "</" maskieren, damit ein "</script>" aus Agenten-Text
-# den Datenblock nicht aufbricht. "\/" ist in JSON-Zeichenketten gültig und
-# verändert den geparsten Wert nicht.
-$json = $json.Replace("</", "<\/")
+# SICHERHEITSKRITISCH: JEDES "<" maskieren, nicht nur "</".
+# "</script>" bricht den Datenblock auf; "<!--" gefolgt von "<script" schickt
+# den HTML-Tokenizer in "script data double escaped" und verschluckt den Block
+# ebenso — die Seite bliebe still auf "Wird geladen ...". < ist in JSON
+# gültig und liefert beim Parsen wieder "<".
+$json = $json.Replace("<", "\u003c")
 
 $templatePfad = Join-Path $LoopDir "report-template.html"
 if (-not (Test-Path $templatePfad)) {
@@ -527,7 +532,7 @@ git commit -m "Report-Template: Gerüst, Gestaltung und Statusleiste"
 
 - [ ] **Schritt 1: Parser und Backlog-Darstellung ergänzen**
 
-Füge in `report-template.html` **vor** der schließenden Zeile `})();` des bestehenden Skriptblocks ein:
+Füge in `report-template.html` vor dem **letzten** Vorkommen von `})();` ein. **Achtung, der Anker ist mehrdeutig:** Die Zeichenfolge steht zweimal in der Datei — das erste Vorkommen schließt die Funktion, die `window.LOOP_DATA` lädt; wird dort eingefügt, ist die Seite zerstört. Das richtige Vorkommen ist das letzte und folgt unmittelbar auf die Zeile `st.appendChild(el("div", "zaehler", "Projekt: " + D.projekt));` bzw. auf den zuletzt ergänzten Block.
 
 ```javascript
   // ---------------- Taskblock-Parser ----------------
@@ -672,7 +677,7 @@ git commit -m "Report-Template: Taskblock-Parser und Backlog-Ansicht"
 
 - [ ] **Schritt 1: Restliche Bereiche ergänzen**
 
-Füge erneut **vor** `})();` ein:
+Füge erneut vor dem **letzten** Vorkommen von `})();` ein — nicht vor dem ersten, das die Datenlade-Funktion schließt:
 
 ```javascript
   // ---------------- Posteingang (entfällt komplett, wenn leer) ----------------
@@ -869,7 +874,7 @@ git commit -m "Report-Template: Posteingang, Verifiziert, Lessons und Task-Formu
 
 - [ ] **Schritt 1: Nachlade-Schalter ergänzen**
 
-Füge erneut **vor** `})();` ein:
+Füge erneut vor dem **letzten** Vorkommen von `})();` ein — nicht vor dem ersten, das die Datenlade-Funktion schließt:
 
 ```javascript
   // ---------------- Selbstnachladen (nur bei aktivem Lauf) ----------------
@@ -1078,7 +1083,7 @@ while IFS='|' read -r SHA TITEL; do
   ERSTER=0
   COMMITS="$COMMITS{\"sha\":$(json_str "$SHA"),\"titel\":$(json_str "$TITEL")}"
 done <<EOF
-$(git -C "$PROJECT_DIR" log --oneline -n 20 --format='%h|%s' 2>/dev/null)
+$(git -C "$PROJECT_DIR" log --oneline -n 20 --format='%h%x7C%s' 2>/dev/null)
 EOF
 COMMITS="$COMMITS]"
 
@@ -1121,12 +1126,14 @@ JSON="{\"erzeugt\":$(json_str "$(date '+%Y-%m-%d %H:%M')"),\
 \"commits\":$COMMITS,\"verdict\":$VERDICT_JSON,\
 \"diffGekuerzt\":$DIFF_GEKUERZT,\"diff\":$DIFF_JSON}"
 
-# SICHERHEITSKRITISCH: "</" maskieren, damit ein "</script>" aus Agenten-Text
-# den Datenblock nicht aufbricht. "\/" ist in JSON gültig und ändert den Wert nicht.
-# Der Ersatz MUSS über eine Variable laufen: bei "${JSON//<\//<\\/}" verschluckt
-# Bash den Backslash und die Maskierung bleibt wirkungslos (empirisch geprüft).
-ERSATZ='<\/'
-JSON="${JSON//<\//$ERSATZ}"
+# SICHERHEITSKRITISCH: JEDES "<" maskieren, nicht nur "</".
+# "</script>" bricht den Datenblock auf; "<!--" gefolgt von "<script" schickt
+# den HTML-Tokenizer in "script data double escaped" und verschluckt den Block
+# ebenso. "\u003c" ist in JSON gültig und liefert beim Parsen wieder "<".
+# Der Ersatz MUSS über eine Variable laufen — bei direkt eingesetztem Backslash
+# verschluckt Bash ihn und die Maskierung bleibt wirkungslos (empirisch geprüft).
+ERSATZ='\u003c'
+JSON="${JSON//</$ERSATZ}"
 
 TEMPLATE="$LOOP_DIR/report-template.html"
 if [ ! -f "$TEMPLATE" ]; then
