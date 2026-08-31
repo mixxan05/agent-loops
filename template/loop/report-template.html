@@ -237,6 +237,184 @@ window.LOOP_DATA = (function () {
   var esk = ALLE.filter(function (t) { return t.status === "escalated"; }).length;
   document.getElementById("status").appendChild(el("div", "zaehler",
     fertig + " verifiziert · " + offen.length + " offen · " + esk + " eskaliert"));
+  // ---------------- Posteingang (entfällt komplett, wenn leer) ----------------
+  var eskalierte = ALLE.filter(function (t) { return t.status === "escalated"; });
+  if (eskalierte.length > 0) {
+    var pe = document.getElementById("posteingang");
+    pe.appendChild(el("h2", null, "⚠ Dein Posteingang — " + eskalierte.length + " eskaliert"));
+    eskalierte.forEach(function (t) { pe.appendChild(taskKarte(t, true)); });
+
+    if (D.roh && D.roh.eskalationen && D.roh.eskalationen.trim() !== "") {
+      var det = el("details");
+      det.appendChild(el("summary", null, "Eskalationsprotokoll (escalations.md)"));
+      det.appendChild(el("pre", null, D.roh.eskalationen));
+      pe.appendChild(det);
+    }
+
+    // Letztes Verifier-Urteil — beim Nachvollziehen einer Eskalation der
+    // erste Anlaufpunkt.
+    if (D.verdict) {
+      var dv = el("details");
+      dv.appendChild(el("summary", null, "Letztes Verifier-Urteil"));
+      dv.appendChild(el("pre", null, D.verdict));
+      pe.appendChild(dv);
+    }
+
+    // Zuletzt geprüfter Diff, ggf. gekürzt (Spec §7).
+    if (D.diff) {
+      var dd = el("details");
+      dd.appendChild(el("summary", null,
+        "Zuletzt geprüfter Diff" + (D.diffGekuerzt ? " (gekürzt)" : "")));
+      if (D.diffGekuerzt) {
+        dd.appendChild(el("div", "zaehler",
+          "Gekürzt bei 200 KB — vollständig in loop/state/current-diff.patch"));
+      }
+      dd.appendChild(el("pre", null, D.diff));
+      pe.appendChild(dd);
+    }
+  }
+
+  // ---------------- Verifiziert ----------------
+  var vf = document.getElementById("verifiziert");
+  vf.appendChild(el("h2", null, "Verifiziert"));
+  var zeilenDone = String((D.roh && D.roh.done) || "").split(/\r?\n/)
+    .map(function (z) { return z.match(/^-\s*(\S+)\s*\|\s*(.*?)\s*\|\s*([0-9a-f]+)\s*\|\s*(.*)$/); })
+    .filter(Boolean);
+  if (zeilenDone.length === 0) {
+    vf.appendChild(el("div", "leer", "Noch nichts verifiziert."));
+  } else {
+    zeilenDone.forEach(function (m) {
+      var k = el("div", "karte"), z = el("div", "zeile");
+      z.appendChild(el("span", "kennung", m[1]));
+      z.appendChild(el("span", "titel", m[2]));
+      var kurz = m[3].substring(0, 8);
+      if (D.remoteUrl) {
+        var a = el("a", "kennung", kurz);
+        a.href = D.remoteUrl + "/commit/" + m[3];
+        a.rel = "noopener noreferrer";
+        z.appendChild(a);
+      } else {
+        z.appendChild(el("span", "kennung", kurz));
+      }
+      z.appendChild(el("span", "zaehler", m[4]));
+      k.appendChild(z);
+      vf.appendChild(k);
+    });
+  }
+
+  // ---------------- Task-Formular ----------------
+  var fm = document.getElementById("formular");
+  fm.appendChild(el("h2", null, "Neue Task formulieren"));
+  var box = el("div", "karte");
+
+  var hoechste = 0;
+  ALLE.forEach(function (t) {
+    var n = parseInt(String(t.id).replace(/^T-/, ""), 10);
+    if (!isNaN(n) && n > hoechste) { hoechste = n; }
+  });
+  var naechsteId = "T-" + String(hoechste + 1).padStart(3, "0");
+
+  function feld(beschriftung, mehrzeilig, vorbelegt) {
+    var huelle = el("div");
+    huelle.appendChild(el("div", "zaehler", beschriftung));
+    var eingabe = document.createElement(mehrzeilig ? "textarea" : "input");
+    if (mehrzeilig) { eingabe.rows = 3; }
+    eingabe.value = vorbelegt || "";
+    eingabe.style.cssText = "width:100%;padding:.4rem;font:inherit;background:var(--hg);"
+      + "color:var(--vg);border:1px solid var(--rahmen);border-radius:.375rem;margin-bottom:.5rem";
+    huelle.appendChild(eingabe);
+    box.appendChild(huelle);
+    return eingabe;
+  }
+
+  var eId    = feld("ID", false, naechsteId);
+  var eTitel = feld("Titel", false, "");
+  var eZiel  = feld("Ziel (eine testbare Aussage)", true, "");
+  var eAkz   = feld("Akzeptanzkriterien — eine Zeile je Kriterium", true, "");
+  var eScope = feld("Scope (welche Dateien angefasst werden dürfen)", false, "");
+
+  var kritisch = document.createElement("input");
+  kritisch.type = "checkbox";
+  var lblK = el("label", "schalter");
+  lblK.appendChild(kritisch);
+  lblK.appendChild(el("span", null, "als kritisch markieren"));
+  box.appendChild(lblK);
+
+  var ausgabe = el("pre", null, "");
+  var knopf = el("button", null, "In die Zwischenablage");
+  knopf.style.cssText = "margin:.5rem .5rem .5rem 0;padding:.4rem .9rem;font:inherit;cursor:pointer;"
+    + "background:var(--karte);color:var(--vg);border:1px solid var(--rahmen);border-radius:.375rem";
+
+  function bauen() {
+    var zeilen = [];
+    zeilen.push("## " + (eId.value || naechsteId) + ": " + (eTitel.value || "Kurztitel")
+      + " [status: open] [critical: " + (kritisch.checked ? "yes" : "no") + "]");
+    zeilen.push("**Ziel:** " + (eZiel.value || ""));
+    zeilen.push("**Akzeptanz:**");
+    var k = (eAkz.value || "").split(/\r?\n/).filter(function (s) { return s.trim() !== ""; });
+    if (k.length === 0) { k = ["prüfbares Kriterium"]; }
+    k.forEach(function (s) { zeilen.push("- [ ] " + s.trim().replace(/^-\s*(\[[ xX]\]\s*)?/, "")); });
+    zeilen.push("**Scope:** " + (eScope.value || ""));
+    return zeilen.join("\n");
+  }
+  function aktualisieren() { setzeText(ausgabe, bauen()); }
+  [eId, eTitel, eZiel, eAkz, eScope].forEach(function (e) { e.addEventListener("input", aktualisieren); });
+  kritisch.addEventListener("change", aktualisieren);
+
+  knopf.addEventListener("click", function () {
+    var text = bauen();
+    function fertig() { setzeText(knopf, "Kopiert ✓"); setTimeout(function () { setzeText(knopf, "In die Zwischenablage"); }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(fertig, function () { setzeText(knopf, "Bitte von Hand kopieren"); });
+    } else {
+      setzeText(knopf, "Bitte von Hand kopieren");
+    }
+  });
+
+  box.appendChild(knopf);
+  box.appendChild(el("div", "zaehler", "Block in loop/tasks/todo.md einfügen — der Report schreibt bewusst nicht selbst."));
+  box.appendChild(ausgabe);
+  fm.appendChild(box);
+  aktualisieren();
+
+  // ---------------- Regeln aus Fehlern ----------------
+  if (D.roh && D.roh.lessons && D.roh.lessons.trim() !== "") {
+    var anzahl = D.roh.lessons.split(/\r?\n/).filter(function (z) { return /^\s*-\s+\S/.test(z); }).length;
+    var ls = document.getElementById("lessons");
+    ls.appendChild(el("h2", null, "Regeln aus Fehlern"));
+    var dl = el("details");
+    dl.appendChild(el("summary", null, anzahl + " Regel(n) aus lessons.md"));
+    dl.appendChild(el("pre", null, D.roh.lessons));
+    ls.appendChild(dl);
+  }
+
+  // ---------------- Selbstnachladen (nur bei aktivem Lauf) ----------------
+  var SCHLUESSEL = "agentLoopReportNachladen";
+  var nachladenAn = localStorage.getItem(SCHLUESSEL) !== "aus";
+
+  var kasten = document.createElement("input");
+  kasten.type = "checkbox";
+  kasten.checked = nachladenAn;
+  var lbl = el("label", "schalter");
+  lbl.appendChild(kasten);
+  lbl.appendChild(el("span", null, "alle 3 s neu laden"));
+  document.getElementById("status").appendChild(lbl);
+
+  var uhr = null;
+  function steuern() {
+    if (uhr) { clearTimeout(uhr); uhr = null; }
+    if (kasten.checked && D.laufAktiv) {
+      uhr = setTimeout(function () { location.reload(); }, 3000);
+    }
+  }
+  kasten.addEventListener("change", function () {
+    localStorage.setItem(SCHLUESSEL, kasten.checked ? "an" : "aus");
+    steuern();
+  });
+  if (!D.laufAktiv) {
+    lbl.appendChild(el("span", "zaehler", " (kein Lauf aktiv)"));
+  }
+  steuern();
 })();
 </script>
 </body>
