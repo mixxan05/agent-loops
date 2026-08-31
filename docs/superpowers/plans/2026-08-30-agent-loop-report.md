@@ -1144,7 +1144,11 @@ fi
 # Platzhalter ersetzen; awk statt sed, damit Sonderzeichen im JSON unangetastet
 # bleiben. "/*{{LOOP_DATA}}*/" ist exakt 17 Zeichen lang — der Rest der Zeile
 # beginnt daher bei i+17.
-awk -v daten="$JSON" '{ i = index($0, "/*{{LOOP_DATA}}*/");
+# WICHTIG: Die Daten gehen über die Umgebung an awk, nicht über -v.
+# "awk -v" wertet Escape-Sequenzen im Wert aus und macht aus \u003c ein
+# schlichtes u003c — das zerstört das JSON. ENVIRON interpretiert nichts.
+LOOP_DATA_JSON="$JSON" awk 'BEGIN { daten = ENVIRON["LOOP_DATA_JSON"] }
+{ i = index($0, "/*{{LOOP_DATA}}*/");
   if (i > 0) { print substr($0, 1, i-1) daten substr($0, i+17) } else { print }
 }' "$TEMPLATE" > "$LOOP_DIR/report.html"
 ```
