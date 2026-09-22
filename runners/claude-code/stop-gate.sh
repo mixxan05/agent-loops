@@ -15,11 +15,17 @@
 #     danach Freigabe mit Warnung — keine Endlos-Blockade.
 #  3. Gates laufen als eigener Prozess: gates.ps1 unter Windows,
 #     gates.sh sonst.
+#  4. Die Verifier-Session des Runners (AGENT_LOOP_ROLLE=verifier) bleibt
+#     unberührt: Der Verifier ändert keinen Code, eine Aufforderung zur
+#     Nacharbeit widerspräche seinem Auftrag — und die Gates hat der Runner
+#     unmittelbar vorher selbst geprüft.
 # =====================================================================
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Garantie 1: Schalter-Check als allererste Aktion
 [ -f "$DIR/state/loop.enabled" ] || exit 0
+# Garantie 4
+[ "${AGENT_LOOP_ROLLE:-}" = "verifier" ] && exit 0
 
 # Hook-Eingabe (JSON auf stdin) leeren — wird nicht benötigt, der
 # Blockade-Deckel läuft über den eigenen Zähler.
@@ -30,7 +36,22 @@ COUNT_FILE="$DIR/state/stop-block-count"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
-    AUSGABE=$(cd "$DIR/.." && powershell -NoProfile -ExecutionPolicy Bypass -File "$DIR/gates.ps1" 2>&1); CODE=$? ;;
+    # Windows-Pfad per cygpath: MSYS wandelt POSIX-Pfade mit ' [ ] * ? ; oder :
+    # nicht um — in "O'Brien" oder "app[v2]" fände PowerShell die Gates sonst
+    # nie, und jede Session bekäme drei sinnlose Nacharbeitsrunden.
+    GATES_WIN="$DIR/gates.ps1"
+    command -v cygpath >/dev/null 2>&1 && GATES_WIN="$(cygpath -w "$DIR/gates.ps1")"
+    # Die Gate-Ausgabe als UTF-8-Bytes durchreichen: PowerShell schriebe sonst in
+    # der Konsolen-Codepage (CP850), und Claude läse Umlaute als Zeichensalat.
+    # Die Codepage selbst umzustellen verbietet sich — sie gilt für die ganze
+    # Konsole und verstümmelte die Ausgabe des PowerShell-Runners.
+    AUSGABE=$(cd "$DIR/.." && AGENT_LOOP_GATES="$GATES_WIN" \
+      powershell -NoProfile -ExecutionPolicy Bypass -Command '
+        $o = & $env:AGENT_LOOP_GATES 2>&1 | Out-String; $c = $LASTEXITCODE
+        if ($null -eq $c) { $c = 0 }
+        $b = [System.Text.Encoding]::UTF8.GetBytes($o)
+        $s = [Console]::OpenStandardOutput(); $s.Write($b, 0, $b.Length); $s.Flush()
+        exit $c'); CODE=$? ;;
   *)
     AUSGABE=$(cd "$DIR/.." && bash "$DIR/gates.sh" 2>&1); CODE=$? ;;
 esac
@@ -53,6 +74,9 @@ fi
 printf '%s' "$N" > "$COUNT_FILE"
 {
   echo "Agent Loop: Quality Gates sind ROT — Session-Ende blockiert (Nacharbeitsrunde $N/$MAX_RUNDEN). Behebe die folgenden Fehler und beende erneut:"
-  printf '%s\n' "$AUSGABE" | tail -c 1500
+  # Die letzten 1500 Bytes — ein Schnitt mitten in einem Umlaut hinterließe am
+  # Anfang verwaiste UTF-8-Folgebytes (10xxxxxx); sed entfernt sie. Die
+  # Bytegrenzen kommen aus printf, weil BSD-sed (macOS) kein \x kennt.
+  printf '%s\n' "$AUSGABE" | tail -c 1500 | LC_ALL=C sed "1s/^[$(printf '\200-\277')]*//"
 } >&2
 exit 2

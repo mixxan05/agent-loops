@@ -1,0 +1,4 @@
+# Agent Loop — Zeilenenden der Loop-Skripte (Bash bricht an CRLF ab)
+/loop/*.sh  text eol=lf
+/loop/*.cmd text eol=crlf
+/loop/*.ps1 text eol=crlf
