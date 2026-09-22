@@ -10,7 +10,10 @@
 #  (Beispiele unten) und halte gates.sh funktionsgleich.
 # =====================================================================
 $ErrorActionPreference = "Continue"
-Set-Location (Join-Path $PSScriptRoot "..")   # ins Projekt-Root wechseln
+# Ins Projekt-Root wechseln. -LiteralPath, weil "[" und "]" im Pfad sonst als
+# Platzhalter gelten — die Gates liefen dann still im falschen Verzeichnis.
+try { Set-Location -LiteralPath (Join-Path $PSScriptRoot "..") -ErrorAction Stop }
+catch { Write-Output ("GATE ROT: Projekt-Root nicht erreichbar: " + $_.Exception.Message); exit 1 }
 
 # --- Beispiel Node/TypeScript ----------------------------------------
 # cmd /c "npm test --silent 2>&1" | Write-Output
@@ -26,5 +29,7 @@ Set-Location (Join-Path $PSScriptRoot "..")   # ins Projekt-Root wechseln
 # cmd /c "dotnet build -v q 2>&1" | Write-Output
 # if ($LASTEXITCODE -ne 0) { Write-Output "GATE ROT: Build fehlgeschlagen"; exit 1 }
 
+# Diese Zeile löschen, sobald echte Checks eingetragen sind — an ihr erkennen
+# Runner und Übersichtsseite, dass die Gates noch Platzhalter sind.
 Write-Output "WARNUNG: Platzhalter-Gates aktiv — es sind noch keine Projekt-Checks eingetragen (loop/gates.ps1)."
 exit 0

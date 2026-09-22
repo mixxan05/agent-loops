@@ -19,5 +19,7 @@ cd "$(dirname "$0")/.." || exit 1   # ins Projekt-Root wechseln
 # --- Beispiel Python ---------------------------------------------------
 # python -m pytest -q 2>&1 || { echo "GATE ROT: pytest fehlgeschlagen"; exit 1; }
 
+# Diese Zeile löschen, sobald echte Checks eingetragen sind — an ihr erkennen
+# Runner und Übersichtsseite, dass die Gates noch Platzhalter sind.
 echo "WARNUNG: Platzhalter-Gates aktiv — es sind noch keine Projekt-Checks eingetragen (loop/gates.sh)."
 exit 0

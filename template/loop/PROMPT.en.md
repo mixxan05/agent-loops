@@ -9,9 +9,10 @@ with the same gates and an independent verifier — shortcuts will be caught.
 
 ## Rules (in this order, all binding)
 
-1. Read `loop/tasks/todo.md`. Take the **topmost** task with `[status: open]` or
-   `[status: in-progress]`. Work on **exactly this one task** — no other, even if
-   it looks small.
+1. The runner names the task ID at the top of this prompt. Find that task in
+   `loop/tasks/todo.md` and work on **exactly this one task** — no other, even if
+   it looks small. (Without the runner line, take the **topmost** task with
+   `[status: open]` or `[status: in-progress]`.)
 2. Set the status in this task's header line to `in-progress`
    (keep the exact format: `[status: in-progress]`).
 3. Read any existing `**Feedback Versuch N …**` blocks in the task completely —
@@ -26,9 +27,11 @@ with the same gates and an independent verifier — shortcuts will be caught.
 8. Set the task's status to `done` and tick the fulfilled acceptance
    checkboxes (`- [x]`).
 9. **Never** touch: other tasks, `loop/state/` (attempt counters, verdicts),
-   `loop/tasks/done.md`. Those files belong to the runner.
+   `loop/tasks/done.md` — those belong to the runner — or the loop definition
+   under `loop/` (gates, prompts, `loop.config.json`, scripts) — the human
+   maintains it. The runner reverts changes to it and counts the attempt as failed.
 10. If you cannot solve the task (missing information, contradiction, external
-    blocker): leave the status at `open`, add a short note `**Blocker:** …` at
+    blocker): set the status back to `open`, add a short note `**Blocker:** …` at
     the end of the task block, and terminate. Do not guess.
 
 ## Quality Bar

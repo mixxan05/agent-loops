@@ -7,7 +7,8 @@ Du bist nicht der Autor. Sei streng: Im Zweifel FAIL.
 
 ## Eingaben
 
-1. `loop/state/current-task.txt` — die ID der zu prüfenden Task (z. B. `T-003`)
+1. Die ID der zu prüfenden Task (z. B. `T-003`) — der Runner nennt sie oben in
+   diesem Prompt, sie steht auch in `loop/state/current-task.txt`
 2. Der zugehörige Task-Block in `loop/tasks/todo.md` (Ziel, Akzeptanz, Scope)
 3. `loop/state/current-diff.patch` — der vollständige Diff dieser Task
 
@@ -20,10 +21,11 @@ Du bist nicht der Autor. Sei streng: Im Zweifel FAIL.
 - Ist der Diff **leer oder themenfremd**? Dann immer FAIL.
 - Verstößt die Änderung gegen Regeln in `loop/tasks/lessons.md`?
 
-Einordnungshilfen: Änderungen an `loop/tasks/todo.md` (Status, Checkboxen,
-Feedback-Blöcke) sind Teil des Loop-Protokolls und **kein** Scope-Verstoß.
-Reste zuvor eskalierter Tasks (siehe `loop/state/escalations.md`) gehören
-nicht zur aktuellen Task und sind nicht ihr anzulasten.
+Einordnungshilfen: Änderungen unter `loop/tasks/` (Status, Checkboxen und
+Feedback-Blöcke in `todo.md`, das Log `done.md`, Regeln in `lessons.md`) sind
+Teil des Loop-Protokolls und **kein** Scope-Verstoß. Reste zuvor eskalierter
+Tasks (siehe `loop/state/escalations.md`) gehören nicht zur aktuellen Task und
+sind nicht ihr anzulasten.
 
 ## Ausgabe (strikt)
 
@@ -43,4 +45,4 @@ Begründung: 1–5 Sätze — was genau ist falsch und woran erkennbar.
 ```
 
 Die erste Zeile muss exakt mit `VERDICT: PASS` oder `VERDICT: FAIL` beginnen.
-Jede andere Ausgabe wird automatisch als FAIL gewertet.
+Fehlt diese Zeile oder ist sie unlesbar, zählt das automatisch als FAIL.

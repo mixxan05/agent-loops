@@ -42,7 +42,7 @@ function Get-Block([string]$Id) {
 }
 function Add-ConfigZeile([string]$Zeile) {
     $inhalt = ""
-    if (Test-Path $Cfg) { $inhalt = Read-Utf8 $Cfg }
+    if ([System.IO.File]::Exists($Cfg)) { $inhalt = Read-Utf8 $Cfg }
     if (-not $inhalt.EndsWith("`n") -and $inhalt -ne "") { $inhalt += "`n" }
     Write-Utf8 $Cfg ($inhalt + $Zeile + "`n")
 }
@@ -52,9 +52,15 @@ function Commit([string]$Msg) {
 }
 
 if ($prompt -match "LOOP-ROLLE: WORKER") {
-    # Oberste offene Task suchen (gleiches Muster wie der Runner)
+    # Wie ein echter Agent: die Task, die der Runner im Prompt nennt — ohne
+    # Runner-Zeile die oberste offene (PROMPT.md, Regel 1).
     $text = Read-Utf8 $Todo
-    $m = [regex]::Match($text, '(?m)^##\s+(T-\d+):\s*(.+?)\s*\[status:\s*(open|in-progress)\]')
+    $vorgabe = [regex]::Match($prompt, 'Deine Task in diesem Durchlauf ist \*\*(T-[0-9]+)\*\*')
+    if ($vorgabe.Success) {
+        $m = [regex]::Match($text, '(?m)^##[ \t]+(' + $vorgabe.Groups[1].Value + '):[ \t]*(.+?)[ \t]*\[status:')
+    } else {
+        $m = [regex]::Match($text, '(?m)^##[ \t]+(T-[0-9]+):[ \t]*(.+?)[ \t]*\[status:[ \t]*(open|in-progress)\]')
+    }
     if (-not $m.Success) { Write-Output "Mock-Worker: keine offene Task."; exit 0 }
     $id = $m.Groups[1].Value; $titel = $m.Groups[2].Value
     Set-Status $id "in-progress"
@@ -73,7 +79,7 @@ if ($prompt -match "LOOP-ROLLE: WORKER") {
                 Add-ConfigZeile "Name=demo-app"
                 Set-Status $id "done"
                 Commit "T-002: $titel"
-                Write-Output "Mock-Worker: T-002 Versuch 1 (fehlerhaft: Grossbuchstaben-Key)."
+                Write-Output "Mock-Worker: T-002 Versuch 1 (fehlerhaft: Großbuchstaben-Key)."
             } else {
                 # Zweiter Versuch: Feedback gelesen, Fehler behoben
                 $zeilen = [System.IO.File]::ReadAllLines($Cfg) | Where-Object { $_ -cnotmatch '^Name=' }
@@ -102,7 +108,8 @@ if ($prompt -match "LOOP-ROLLE: VERIFIER") {
         Write-Output "Mock-Verifier: schreibe absichtlich KEIN verdict.md (fail-closed-Test)."
         exit 0
     }
-    $id = (Read-Utf8 (Join-Path $StateDir "current-task.txt")).Trim()
+    $vorgabe = [regex]::Match($prompt, 'Zu prüfen ist \*\*(T-[0-9]+)\*\*')
+    $id = if ($vorgabe.Success) { $vorgabe.Groups[1].Value } else { (Read-Utf8 (Join-Path $StateDir "current-task.txt")).Trim() }
     if ($id -eq "T-003") {
         Write-Utf8 (Join-Path $StateDir "verdict.md") "VERDICT: FAIL`nBegründung: Secrets gehören nicht im Klartext in die Config — die Task-Anforderung selbst ist ein Sicherheitsproblem. Diff enthält eine secret=-Zeile in app/config.txt."
         Write-Output "Mock-Verifier: T-003 -> FAIL."

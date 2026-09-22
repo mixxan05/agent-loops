@@ -4,7 +4,7 @@ Die Gates sind der Hebel des gesamten Agent Loops: **Der Loop ist nur so gut wie
 Sie werden an drei Stellen ausgeführt — immer dieselben:
 
 1. Vom **Worker-Agenten** selbst, bevor er eine Task abschließt (`loop/gates.ps1` bzw. `loop/gates.sh`)
-2. Vom **Runner** nach jedem Agenten-Lauf (der Runner vertraut dem Agenten nicht)
+2. Vom **Runner** nach jedem Agenten-Lauf, der die Task als `done` meldet (der Runner vertraut dem Agenten nicht)
 3. Vom **Claude-Code-Stop-Hook** (falls installiert): Rote Gates blockieren das Session-Ende für bis zu 3 Nacharbeitsrunden in Folge
 
 ## Vertrag
@@ -25,7 +25,11 @@ Sie werden an drei Stellen ausgeführt — immer dieselben:
 | Projektregeln | „keine TODO-Marker im Diff", „keine Secrets in Config-Dateien" |
 
 Trage die Checks in `gates.ps1` **und** `gates.sh` ein (beide funktionsgleich halten,
-damit der Loop auf jedem System läuft).
+damit der Loop auf jedem System läuft) und lösche die Platzhalterzeile — solange sie
+steht, warnen Runner und Übersichtsseite vor Platzhalter-Gates.
+
+Die Gates gehören dir: Ändert ein Worker sie, setzt der Runner das zurück und wertet
+den Versuch als Fehlversuch. Eigene Änderungen zwischen zwei Läufen committen.
 
 ## Merksatz
 

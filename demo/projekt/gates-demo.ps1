@@ -2,7 +2,7 @@
 # Regel 1: app/config.txt muss existieren.
 # Regel 2: Kein Config-Key darf mit einem Großbuchstaben beginnen.
 $cfgDatei = Join-Path (Join-Path $PSScriptRoot "..") "app\config.txt"
-if (-not (Test-Path $cfgDatei)) {
+if (-not [System.IO.File]::Exists($cfgDatei)) {
     Write-Output "GATE ROT: app/config.txt fehlt."
     exit 1
 }

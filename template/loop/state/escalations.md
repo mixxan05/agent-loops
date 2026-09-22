@@ -3,6 +3,10 @@
 Hier landen Tasks, die `maxAttemptsPerTask` Fehlversuche erreicht haben.
 **Das ist deine Inbox als Entwickler** — alles andere hat der Loop selbst erledigt.
 
-Pro Eintrag: Task-Block (Kopie inkl. Feedback-Historie) + Zeitstempel.
+Pro Eintrag: Zeitstempel, Quelle des letzten Fehlschlags, Commit-Bereich der nicht
+verifizierten Reste und der Task-Block (Kopie inkl. Feedback-Historie).
+
+Zum Wiederaufnehmen: Task in `loop/tasks/todo.md` nachschärfen und ihren Status auf
+`open` setzen — der Runner startet sie mit neuem Versuchsbudget.
 
 ---
