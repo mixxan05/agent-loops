@@ -4,15 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Loop — Report</title>
+<script>
+// Notnagel für die Live-Ansicht: Liest der Browser die Datei genau in dem
+// Moment, in dem sie neu geschrieben wird, fehlt womöglich das Hauptskript am
+// Dateiende — die Seite bliebe dann für immer stehen. Meldet sich das
+// Hauptskript nicht binnen fünf Sekunden, wird einmal neu geladen.
+setTimeout(function () { if (!window.AGENT_LOOP_BEREIT) { location.reload(); } }, 5000);
+</script>
 <style>
   :root {
     --hg: #ffffff; --vg: #1a1a1a; --gedaempft: #6b7280; --rahmen: #e5e7eb;
-    --karte: #f9fafb; --gruen: #059669; --rot: #dc2626; --gelb: #d97706; --blau: #2563eb;
+    --karte: #f9fafb; --gruen: #047857; --rot: #dc2626; --gelb: #d97706; --gelb-text: #92400e;
+    --blau: #2563eb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --hg: #111317; --vg: #e5e7eb; --gedaempft: #9ca3af; --rahmen: #2a2f3a;
-      --karte: #191d24; --gruen: #34d399; --rot: #f87171; --gelb: #fbbf24; --blau: #60a5fa;
+      --karte: #191d24; --gruen: #34d399; --rot: #f87171; --gelb: #fbbf24; --gelb-text: #fbbf24;
+      --blau: #60a5fa;
     }
   }
   * { box-sizing: border-box; }
@@ -25,21 +34,29 @@
     position: sticky; top: 0; z-index: 10; background: var(--hg);
     border-bottom: 1px solid var(--rahmen); padding: .75rem 0; margin-bottom: 1.5rem;
   }
-  .kopfzeile { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: baseline; }
+  /* Schmale oder niedrige Fenster (etwa neben dem Terminal): Der Kopf scrollt
+     mit, statt dauerhaft ein Drittel der Höhe zu belegen. */
+  @media (max-width: 40rem), (max-height: 34rem) { header { position: static; } }
+  .kopfzeile { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; }
   .punkt { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .4rem; }
   .an { background: var(--gruen); } .aus { background: var(--gedaempft); }
   .zaehler { color: var(--gedaempft); font-size: .875rem; }
+  .jetzt { margin: .25rem 0; }
   h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em;
        color: var(--gedaempft); margin: 2rem 0 .75rem; }
   .karte { background: var(--karte); border: 1px solid var(--rahmen);
            border-radius: .5rem; padding: .75rem 1rem; margin-bottom: .5rem; }
   .karte.warnung { border-left: 3px solid var(--gelb); }
-  .zeile { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+  .karte.aktiv { border-left: 3px solid var(--blau); }
+  .hinweis { border: 1px solid var(--gelb); border-left-width: 3px; border-radius: .5rem;
+             padding: .5rem .75rem; margin-bottom: .75rem; font-size: .875rem; }
+  .hinweis strong { color: var(--gelb-text); }
+  .zeile { display: flex; gap: .25rem .75rem; align-items: baseline; flex-wrap: wrap; }
   .kennung { font-family: ui-monospace, Consolas, monospace; color: var(--gedaempft); }
   .titel { font-weight: 600; flex: 1; min-width: 12rem; }
   .marke { font-size: .78rem; padding: .1rem .5rem; border-radius: 1rem; border: 1px solid var(--rahmen); }
   .m-offen { color: var(--gedaempft); }
-  .m-arbeit { color: var(--blau); border-color: var(--blau); }
+  .m-arbeit, .m-laeuft { color: var(--blau); border-color: var(--blau); }
   .m-fertig { color: var(--gruen); border-color: var(--gruen); }
   .m-eskaliert { color: var(--rot); border-color: var(--rot); }
   details > summary { cursor: pointer; color: var(--gedaempft); font-size: .875rem; margin-top: .5rem; }
@@ -47,15 +64,30 @@
   pre { white-space: pre-wrap; word-break: break-word; font-size: .8125rem;
         background: var(--hg); border: 1px solid var(--rahmen); border-radius: .375rem;
         padding: .625rem; overflow-x: auto; margin: .375rem 0; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: var(--hg);
+         border: 1px solid var(--rahmen); border-radius: .25rem; padding: 0 .25rem; }
+  .ziel { white-space: pre-line; margin: .25rem 0; }
+  ul.kriterien { list-style: none; padding-left: .25rem; margin: .5rem 0; }
+  ul.kriterien li { margin: .15rem 0; }
   .leer { color: var(--gedaempft); font-style: italic; }
-  .schalter { font-size: .8125rem; color: var(--gedaempft); display: flex; align-items: center; gap: .35rem; }
+  .schalter { font-size: .8125rem; color: var(--gedaempft); display: inline-flex; align-items: center; gap: .35rem; }
+  label.feld { display: block; margin-bottom: .5rem; }
+  label.feld > span { display: block; }
+  .eingabe { width: 100%; padding: .4rem; font: inherit; background: var(--hg); color: var(--vg);
+             border: 1px solid var(--rahmen); border-radius: .375rem; }
+  button { margin: .5rem .5rem .5rem 0; padding: .4rem .9rem; font: inherit; cursor: pointer;
+           background: var(--karte); color: var(--vg); border: 1px solid var(--rahmen); border-radius: .375rem; }
+  .warntext { color: var(--gelb-text); font-size: .8125rem; }
+  .warntext:empty { display: none; }
   a { color: var(--blau); }
+  :focus-visible { outline: 2px solid var(--blau); outline-offset: 2px; }
 </style>
 </head>
 <body>
 <div class="huelle">
   <header><div id="status"></div></header>
   <main>
+    <div id="hinweise"></div>
     <div id="posteingang"></div>
     <div id="backlog"></div>
     <div id="verifiziert"></div>
@@ -74,6 +106,7 @@ window.LOOP_DATA = (function () {
 (function () {
   "use strict";
   var D = window.LOOP_DATA;
+  window.AGENT_LOOP_BEREIT = true;
 
   // --- Sichere Element-Erzeugung: NIEMALS innerHTML mit fremdem Text ---
   function el(tag, klasse, text) {
@@ -83,48 +116,80 @@ window.LOOP_DATA = (function () {
     return e;
   }
   function setzeText(ziel, text) { ziel.textContent = text === null || text === undefined ? "" : String(text); }
-  window.LOOP_UI = { el: el, setzeText: setzeText };
+
+  // Inline-Code (`…`) wird zum <code>-Element, alles andere bleibt Textknoten.
+  // Das ist die einzige Markdown-Aufbereitung — und sie kommt ohne innerHTML aus.
+  function mitCode(ziel, text) {
+    var teile = String(text === null || text === undefined ? "" : text).split(/`([^`\n]+)`/);
+    for (var i = 0; i < teile.length; i++) {
+      if (teile[i] === "") { continue; }
+      ziel.appendChild(i % 2 === 1 ? el("code", null, teile[i]) : document.createTextNode(teile[i]));
+    }
+    return ziel;
+  }
+
+  // Gemeinsame Einrückung entfernen: Der Runner rückt Feedback um zwei
+  // Leerzeichen ein, damit es keine Kopfzeilen vortäuschen kann.
+  function ausruecken(text) {
+    var zeilen = String(text || "").split("\n"), min = Infinity;
+    zeilen.forEach(function (z) {
+      if (z.trim() !== "") { min = Math.min(min, z.match(/^ */)[0].length); }
+    });
+    if (min === Infinity || min === 0) { return zeilen.join("\n"); }
+    return zeilen.map(function (z) { return z.slice(Math.min(min, z.match(/^ */)[0].length)); }).join("\n");
+  }
+
+  // Speicherzugriffe gekapselt: In eingebetteten Vorschauen, im Privatmodus oder
+  // bei blockierten Websitedaten wirft schon der Zugriff auf localStorage.
+  function speicher(art) {
+    try {
+      var s = window[art];
+      s.setItem("agentLoopProbe", "1"); s.removeItem("agentLoopProbe");
+      return s;
+    } catch (e) { return null; }
+  }
+  var LOKAL = speicher("localStorage"), SITZUNG = speicher("sessionStorage");
+  function lies(s, k) { try { return s ? s.getItem(k) : null; } catch (e) { return null; } }
+  function schreib(s, k, v) { try { if (s) { s.setItem(k, v); } } catch (e) { /* voll oder gesperrt */ } }
+
+  window.LOOP_UI = { el: el, setzeText: setzeText, mitCode: mitCode, ausruecken: ausruecken };
 
   if (!D) {
     document.getElementById("status").appendChild(
       el("div", "leer", "Keine Daten eingebettet — bitte report.ps1 bzw. report.sh ausführen."));
+    // Eine erzeugte, aber unlesbare Datei weiter beobachten: Der nächste Lauf
+    // des Generators kann sie reparieren. Das rohe Template (Platzhalter noch
+    // drin) bleibt dagegen still.
+    if (document.getElementById("loop-daten").textContent.trim().slice(0, 2) !== "/*") {
+      setTimeout(function () { location.reload(); }, 10000);
+    }
     return;
   }
+  // Nur echte GitHub-Adressen verlinken — die Seite verlässt sich nicht darauf,
+  // dass der Generator das bereits sichergestellt hat.
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(String(D.remoteUrl || ""))) { D.remoteUrl = null; }
 
-  // ---------------- Statusleiste ----------------
-  var kopf = el("div", "kopfzeile");
+  // ---------------- Parser ----------------
+  // Taskblock-Format siehe Toolkit-Spec §5. Die Kopfzeile wird wie in beiden
+  // Runnern erkannt: Status am Zeilenende verankert (ein "[status: done]" im
+  // Titel stört nicht), [critical: …] mit beliebigem Inhalt, der Titel nicht
+  // leer (sonst übergehen ihn die Runner). Flag "s": Auch ein einzelnes CR oder
+  // U+2028 im Titel gehört dazu — die Runner lesen solche Zeilen, die Seite darf
+  // die Task dann nicht verschlucken.
+  var KOPF = /^##\s+(T-\d+):\s*(\S.*?)\s*\[status:\s*([A-Za-z-]+)\]\s*(?:\[critical:([^\]]*)\])?\s*$/s;
+  var BLOCKGRENZE = /^##\s+T-\d+:/;
+  var STATUS = /^(open|in-progress|done|escalated)$/;
 
-  var zustand = el("div");
-  zustand.appendChild(el("span", "punkt " + (D.loopAn ? "an" : "aus")));
-  zustand.appendChild(el("strong", null, D.loopAn ? "Loop AN" : "Loop AUS"));
-  if (D.laufAktiv) { zustand.appendChild(el("span", "zaehler", " · Lauf aktiv")); }
-  kopf.appendChild(zustand);
-
-  if (D.aktuelleTask) {
-    var t = D.aktuelleTask + " · Versuch " + D.aktuellerVersuch;
-    if (D.maxVersuche) { t += "/" + D.maxVersuche; }
-    if (D.iteration) { t += " · Iteration " + D.iteration + "/" + D.maxIterationen; }
-    kopf.appendChild(el("div", "zaehler", t));
-  }
-
-  kopf.appendChild(el("div", "zaehler", "Agent: " + (D.agent || "—") + " · Verifier: " + (D.verifier || "—")));
-  kopf.appendChild(el("div", "zaehler", "Stand: " + D.erzeugt));
-
-  var st = document.getElementById("status");
-  st.appendChild(kopf);
-  st.appendChild(el("div", "zaehler", "Projekt: " + D.projekt));
-
-  // ---------------- Taskblock-Parser ----------------
-  // Format siehe Toolkit-Spec §5. Die Statuszeile wird wie in beiden Runnern
-  // am Zeilenende verankert, damit ein "[status: done]" im Titel nicht stört.
   function parseTasks(roh) {
     if (!roh) { return []; }
     var zeilen = String(roh).split(/\r?\n/);
-    var kopf = /^##\s+(T-\d+):\s*(.*?)\s*\[status:\s*([A-Za-z-]+)\]\s*(?:\[critical:\s*(\w+)\])?\s*$/;
-    var tasks = [], akt = null, feld = null, aktFeedback = null;
+    var kopf = KOPF;
+    var tasks = [], gesehen = {}, akt = null, feld = null, aktFeedback = null;
 
     function schliesse() {
-      if (akt && !tasks.some(function (t) { return t.id === akt.id; })) { tasks.push(akt); }
+      // Erster Treffer gewinnt — wie in beiden Runnern; eine zitierte
+      // Kopfzeile erzeugt so keine zweite Task.
+      if (akt && !gesehen[akt.id]) { gesehen[akt.id] = true; tasks.push(akt); }
       akt = null; feld = null; aktFeedback = null;
     }
 
@@ -132,10 +197,15 @@ window.LOOP_DATA = (function () {
       var z = zeilen[i], m = z.match(kopf);
       if (m) {
         schliesse();
-        akt = { id: m[1], titel: m[2], status: m[3], kritisch: (m[4] || "no") === "yes",
+        akt = { id: m[1], titel: m[2], status: m[3], kritisch: /^\s*(yes|ja|true)\s*$/i.test(m[4] || ""),
                 ziel: "", akzeptanz: [], scope: "", feedback: [] };
         continue;
       }
+      // Eine Kopfzeile, die nicht vollständig passt, beendet den Block trotzdem
+      // (wie Get-TaskBlock/task_block in den Runnern) — sonst gerieten Ziel und
+      // Feedback der übergangenen Task an die vorige. Gemeldet wird sie unten
+      // unter "Hinweise".
+      if (BLOCKGRENZE.test(z)) { schliesse(); continue; }
       if (!akt) { continue; }
 
       // Blockstarter zuerst — sie müssen auch innerhalb eines laufenden
@@ -164,142 +234,335 @@ window.LOOP_DATA = (function () {
       }
 
       var mz = z.match(/^\*\*Ziel:\*\*\s*(.*)$/);
-      if (mz) { akt.ziel = mz[1]; feld = "ziel"; aktFeedback = null; continue; }
-      if (/^\*\*Akzeptanz:\*\*/.test(z)) { feld = "akzeptanz"; aktFeedback = null; continue; }
+      if (mz) { akt.ziel = mz[1].trim(); feld = "ziel"; continue; }
+      if (/^\*\*Akzeptanz:\*\*/.test(z)) { feld = "akzeptanz"; continue; }
       var ms = z.match(/^\*\*Scope:\*\*\s*(.*)$/);
-      if (ms) { akt.scope = ms[1]; feld = "scope"; aktFeedback = null; continue; }
+      if (ms) { akt.scope = ms[1].trim(); feld = "scope"; continue; }
 
       if (feld === "akzeptanz") {
-        var mk = z.match(/^-\s*\[([ xX])\]\s*(.*)$/);
-        if (mk) { akt.akzeptanz.push({ erledigt: mk[1].toLowerCase() === "x", text: mk[2] }); continue; }
+        var mk = z.match(/^\s*[-*]\s*\[([ xX])\]\s*(.*)$/);
+        if (mk) { akt.akzeptanz.push({ erledigt: mk[1] !== " ", text: mk[2] }); continue; }
+        var mp = z.match(/^\s*[-*]\s+(.*)$/);
+        if (mp) { akt.akzeptanz.push({ erledigt: false, text: mp[1] }); continue; }
+        // Eingerückte Folgezeile gehört zum vorigen Kriterium.
+        if (/^\s+\S/.test(z) && akt.akzeptanz.length) {
+          akt.akzeptanz[akt.akzeptanz.length - 1].text += " " + z.trim();
+          continue;
+        }
+      }
+      // Ziel und Scope dürfen wie ein Markdown-Absatz über mehrere Zeilen gehen;
+      // die nächste Leerzeile beendet sie.
+      if (feld === "ziel" || feld === "scope") {
+        if (z.trim() === "") { feld = null; } else { akt[feld] += (akt[feld] ? "\n" : "") + z.trim(); }
       }
     }
     schliesse();
     return tasks;
   }
+
+  // Kopfzeilen, die der Runner übergeht — solche Tasks verschwänden sonst still.
+  function pruefeKopfzeilen(roh) {
+    var probleme = [], gesehen = {};
+    String(roh || "").split(/\r?\n/).forEach(function (z) {
+      var grob = z.match(BLOCKGRENZE) && z.match(/^##\s+(T-\d+):/);
+      if (!grob) { return; }
+      var m = z.match(KOPF);
+      if (!m) {
+        probleme.push(grob[1] + ": Kopfzeile nicht lesbar — erwartet: `## " + grob[1]
+          + ": Titel [status: open] [critical: no]`. Der Runner übergeht diese Task.");
+        return;
+      }
+      if (!STATUS.test(m[3])) {
+        probleme.push(m[1] + ": unbekannter Status `" + m[3] + "` — erlaubt sind open, in-progress, done, escalated (kleingeschrieben). Der Runner übergeht diese Task.");
+      }
+      if (gesehen[m[1]]) {
+        probleme.push(m[1] + ": ID kommt mehrfach vor — der Runner bearbeitet nur die erste offene, die Seite zeigt nur die erste.");
+      }
+      gesehen[m[1]] = true;
+    });
+    return probleme;
+  }
+
+  // done.md: "- ID | Titel | SHA | Datum". Der Runner schreibt den Titel
+  // ungefiltert, er darf also selbst "|" enthalten. Deshalb wird von rechts
+  // zerlegt: Das Datum enthält nie "|", die SHA hat 7–64 Hexzeichen (64 bei
+  // Repos mit SHA-256).
+  function parseDone(roh) {
+    return String(roh || "").split(/\r?\n/).map(function (z) {
+      var m = z.match(/^-\s*(\S+)\s*\|\s*(.*?)\s*\|\s*([0-9a-f]{7,64})\s*\|\s*([^|]*?)\s*$/);
+      return m ? { id: m[1], titel: m[2], sha: m[3], datum: m[4] } : null;
+    }).filter(Boolean);
+  }
+
+  // escalations.md — beide Runner schreiben je Eskalation:
+  //   Eskaliert am <Datum> (Quelle: <q>):
+  //   Nicht verifizierte Reste in Commits <von>..<bis> — bei Bedarf zurücksetzen.
+  //   (Leerzeile)
+  //   ## T-xxx: …
+  // Bei mehrfacher Eskalation derselben Task gewinnt der letzte Eintrag.
+  function parseEskalationen(roh) {
+    var ergebnis = {}, m;
+    var re = /Eskaliert am ([^\r\n(]*?)\s*\(Quelle:\s*([^)\r\n]*)\):[ \t]*\r?\n(?:Nicht verifizierte Reste in Commits ([0-9a-f]+)\.\.([0-9a-f]+)[^\r\n]*\r?\n)?(?:[ \t]*\r?\n)*##\s+(T-\d+):/g;
+    while ((m = re.exec(String(roh || ""))) !== null) {
+      ergebnis[m[5]] = { datum: m[1], quelle: m[2], von: m[3] || "", bis: m[4] || "" };
+    }
+    return ergebnis;
+  }
+
   window.LOOP_UI.parseTasks = parseTasks;
+  window.LOOP_UI.pruefeKopfzeilen = pruefeKopfzeilen;
+  window.LOOP_UI.parseDone = parseDone;
+  window.LOOP_UI.parseEskalationen = parseEskalationen;
 
   var ALLE = parseTasks(D.roh && D.roh.todo);
+  var DONE = parseDone(D.roh && D.roh.done);
+  var ESK = parseEskalationen(D.roh && D.roh.eskalationen);
+
+  var offen = ALLE.filter(function (t) { return t.status === "open" || t.status === "in-progress"; });
+  var eskalierte = ALLE.filter(function (t) { return t.status === "escalated"; });
+  // "Verifiziert" zählt nur, was im Log done.md steht — ein "[status: done]" in
+  // todo.md setzt schon der Worker, bevor der Verifier geprüft hat (und die
+  // Formatbeispiel-Task T-000 ist nie verifiziert worden).
+  var verifiziertIds = {};
+  DONE.forEach(function (d) { verifiziertIds[d.id] = true; });
+  var anzahlVerifiziert = Object.keys(verifiziertIds).length;
+
+  var PHASE = { worker: "Worker arbeitet", gates: "Gates laufen", verifier: "Verifier prüft" };
+  var aktiveId = D.laufAktiv ? D.aktuelleTask : null;
+
+  function taskTitel(id) {
+    var t = ALLE.filter(function (x) { return x.id === id; })[0];
+    return t ? t.titel : "";
+  }
+
+  // Alter des Stands in Minuten. Generator und Browser laufen auf derselben
+  // Maschine, beide Zeitangaben sind also lokale Zeit.
+  function alterMinuten(stempel) {
+    var m = String(stempel || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+    if (!m) { return null; }
+    var t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    return Math.max(0, Math.floor((Date.now() - t.getTime()) / 60000));
+  }
+  function dauer(min) {
+    if (min < 60) { return min + " min"; }
+    if (min < 48 * 60) { return Math.floor(min / 60) + " h " + (min % 60) + " min"; }
+    return Math.floor(min / 1440) + " Tagen";
+  }
+
+  // ---------------- Statusleiste ----------------
+  var st = document.getElementById("status");
+  var kopf = el("div", "kopfzeile");
+  var zustand = el("div");
+  zustand.appendChild(el("span", "punkt " + (D.loopAn ? "an" : "aus")));
+  zustand.appendChild(el("strong", null, D.loopAn ? "Loop AN" : "Loop AUS"));
+  if (D.laufAktiv) { zustand.appendChild(el("span", "zaehler", " · Lauf aktiv")); }
+  kopf.appendChild(zustand);
+  kopf.appendChild(el("div", "zaehler", "Agent: " + (D.agent || "—") + " · Verifier: " + (D.verifier || "—")));
+  var alter = alterMinuten(D.erzeugt);
+  kopf.appendChild(el("div", "zaehler", "Stand: " + D.erzeugt + (alter ? " (vor " + dauer(alter) + ")" : "")));
+  st.appendChild(kopf);
+
+  if (D.aktuelleTask) {
+    var jetzt = el("div", "jetzt");
+    jetzt.appendChild(el("span", "zaehler", D.laufAktiv ? "Jetzt: " : "Zuletzt bearbeitet: "));
+    jetzt.appendChild(el("span", "kennung", D.aktuelleTask));
+    var jt = taskTitel(D.aktuelleTask);
+    if (jt) { jetzt.appendChild(document.createTextNode(" ")); mitCode(jetzt.appendChild(el("strong")), jt); }
+    var info = [];
+    if (D.aktuellerVersuch > 0) { info.push("Versuch " + D.aktuellerVersuch + (D.maxVersuche ? "/" + D.maxVersuche : "")); }
+    if (D.laufAktiv && PHASE[D.phase]) { info.push(PHASE[D.phase]); }
+    if (D.iteration > 0) { info.push("Iteration " + D.iteration + (D.maxIterationen ? "/" + D.maxIterationen : "")); }
+    if (info.length) { jetzt.appendChild(el("span", "zaehler", " · " + info.join(" · "))); }
+    st.appendChild(jetzt);
+  }
+
+  var zweite = el("div", "kopfzeile");
+  zweite.appendChild(el("div", "zaehler", "Projekt: " + D.projekt));
+  zweite.appendChild(el("div", "zaehler",
+    anzahlVerifiziert + " verifiziert · " + offen.length + " offen · " + eskalierte.length + " eskaliert"));
+  st.appendChild(zweite);
+  if (!D.loopAn) {
+    st.appendChild(el("div", "zaehler", "Einschalten: loop\\loop-on.cmd (Doppelklick) bzw. loop/loop-on.sh"));
+  }
+
+  // Tab-Titel trägt den Zustand — mehrere offene Reports bleiben unterscheidbar.
+  var titelTeile = [];
+  if (eskalierte.length) { titelTeile.push("⚠ " + eskalierte.length); }
+  if (D.laufAktiv) { titelTeile.push("▶ " + (D.aktuelleTask || "Lauf")); }
+  document.title = (titelTeile.length ? titelTeile.join(" · ") + " · " : "") + D.projekt + " — Agent Loop";
+
+  // ---------------- Hinweise ----------------
+  var hw = document.getElementById("hinweise");
+  function hinweis(stark, text) {
+    var h = el("div", "hinweis");
+    h.appendChild(el("strong", null, stark));
+    mitCode(h, " " + text);
+    hw.appendChild(h);
+  }
+  var platzhalter = D.platzhalterGates || [];
+  if (platzhalter.length) {
+    hinweis("Platzhalter-Gates.", "`" + platzhalter.join("` und `") + "` enthalten noch keine Projekt-Checks — "
+      + "der Loop prüft dann nur mit dem Verifier. Tests, Typprüfung, Lint und Build eintragen (siehe `loop/GATES.md`).");
+  }
+  var probleme = pruefeKopfzeilen(D.roh && D.roh.todo);
+  if (probleme.length) {
+    var hp = el("div", "hinweis");
+    hp.appendChild(el("strong", null, "Backlog-Format: " + probleme.length + " Kopfzeile(n) mit Problem."));
+    var up = el("ul", "kriterien");
+    probleme.forEach(function (p) { mitCode(up.appendChild(el("li")), p); });
+    hp.appendChild(up);
+    hw.appendChild(hp);
+  }
+  var grenze = (D.timeoutMinuten > 0 ? D.timeoutMinuten : 30) + 5;
+  if (D.laufAktiv && alter !== null && alter > grenze) {
+    hinweis("Keine Aktualisierung seit " + dauer(alter) + ".",
+      "Ein gesunder Lauf schreibt den Report spätestens nach jedem Agenten-Aufruf (Timeout: "
+      + (D.timeoutMinuten || 30) + " min). Läuft der Runner noch? Nach einem harten Abbruch zeigt diese Seite "
+      + "den letzten Stand — `loop/report.ps1 -ProjectDir .` bzw. `bash loop/report.sh --project-dir .` erzeugt sie neu.");
+  }
 
   // ---------------- Gemeinsame Task-Karte ----------------
   var MARKE = { "open": ["m-offen", "offen"], "in-progress": ["m-arbeit", "in Arbeit"],
                 "done": ["m-fertig", "erledigt"], "escalated": ["m-eskaliert", "eskaliert"] };
 
+  function commitVerweis(von, bis) {
+    var text = von + ".." + bis;
+    if (!D.remoteUrl) { return el("span", "kennung", text); }
+    var a = el("a", "kennung", text);
+    a.href = D.remoteUrl + "/compare/" + von + "..." + bis;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
+
   function taskKarte(task, warnung) {
-    var karte = el("div", "karte" + (warnung ? " warnung" : ""));
+    var laeuft = task.id === aktiveId;
+    var karte = el("div", "karte" + (warnung ? " warnung" : "") + (laeuft ? " aktiv" : ""));
     var zeile = el("div", "zeile");
     zeile.appendChild(el("span", "kennung", task.id));
-    zeile.appendChild(el("span", "titel", task.titel));
+    mitCode(zeile.appendChild(el("span", "titel")), task.titel);
     if (task.kritisch) { zeile.appendChild(el("span", "marke m-eskaliert", "kritisch")); }
-    var mk = MARKE[task.status] || ["m-offen", task.status];
-    zeile.appendChild(el("span", "marke " + mk[0], mk[1]));
+    if (laeuft) {
+      zeile.appendChild(el("span", "marke m-laeuft", "läuft" + (PHASE[D.phase] ? " · " + PHASE[D.phase] : "")));
+    } else {
+      var mk = MARKE[task.status] || ["m-offen", task.status];
+      zeile.appendChild(el("span", "marke " + mk[0], mk[1]));
+    }
     var n = D.versuche && D.versuche[task.id];
-    if (n) { zeile.appendChild(el("span", "zaehler", "Versuch " + n + "/" + D.maxVersuche)); }
+    if (n) { zeile.appendChild(el("span", "zaehler", "Fehlversuche " + n + (D.maxVersuche ? "/" + D.maxVersuche : ""))); }
     karte.appendChild(zeile);
 
+    var e = task.status === "escalated" ? ESK[task.id] : null;
+    if (e) {
+      var ez = el("div", "zaehler", "Eskaliert am " + e.datum + " (Quelle: " + e.quelle + ")");
+      if (e.von && e.bis) {
+        ez.appendChild(document.createTextNode(" · unverifizierte Commits "));
+        ez.appendChild(commitVerweis(e.von, e.bis));
+      }
+      karte.appendChild(ez);
+    }
+
     var det = el("details");
+    det.setAttribute("data-schluessel", "task:" + task.id);
     var erledigt = task.akzeptanz.filter(function (a) { return a.erledigt; }).length;
     det.appendChild(el("summary", null,
       "Ziel · Akzeptanz (" + erledigt + "/" + task.akzeptanz.length + ") · Scope"
       + (task.feedback.length ? " · " + task.feedback.length + " Rückmeldung(en)" : "")));
 
-    if (task.ziel) { det.appendChild(el("div", null, "Ziel: " + task.ziel)); }
+    if (task.ziel) { mitCode(det.appendChild(el("div", "ziel")), "Ziel: " + task.ziel); }
     if (task.akzeptanz.length) {
-      var ul = el("ul");
-      task.akzeptanz.forEach(function (a) {
-        ul.appendChild(el("li", null, (a.erledigt ? "✓ " : "○ ") + a.text));
-      });
+      var ul = el("ul", "kriterien");
+      task.akzeptanz.forEach(function (a) { mitCode(ul.appendChild(el("li")), (a.erledigt ? "✓ " : "○ ") + a.text); });
       det.appendChild(ul);
     }
-    if (task.scope) { det.appendChild(el("div", "zaehler", "Scope: " + task.scope)); }
+    if (task.scope) { mitCode(det.appendChild(el("div", "zaehler ziel")), "Scope: " + task.scope); }
     task.feedback.forEach(function (f) {
       det.appendChild(el("div", "zaehler",
         f.quelle === "blocker" ? "Blocker" : "Versuch " + f.versuch + " (" + f.quelle + ")"));
-      det.appendChild(el("pre", null, f.text));
+      det.appendChild(el("pre", null, ausruecken(f.text)));
     });
     karte.appendChild(det);
     return karte;
   }
   window.LOOP_UI.taskKarte = taskKarte;
 
-  // ---------------- Backlog ----------------
-  var offen = ALLE.filter(function (t) { return t.status === "open" || t.status === "in-progress"; });
-  var bl = document.getElementById("backlog");
-  bl.appendChild(el("h2", null, "Backlog"));
-  if (offen.length === 0) {
-    bl.appendChild(el("div", "leer", "Keine offenen Tasks."));
-  } else {
-    offen.forEach(function (t) { bl.appendChild(taskKarte(t, false)); });
+  function aufklapper(schluessel, titel, inhalt) {
+    var d = el("details");
+    d.setAttribute("data-schluessel", schluessel);
+    d.appendChild(el("summary", null, titel));
+    d.appendChild(inhalt);
+    return d;
   }
 
-  // Zählwerk in der Statusleiste nachtragen
-  var fertig = ALLE.filter(function (t) { return t.status === "done"; }).length;
-  var esk = ALLE.filter(function (t) { return t.status === "escalated"; }).length;
-  document.getElementById("status").appendChild(el("div", "zaehler",
-    fertig + " verifiziert · " + offen.length + " offen · " + esk + " eskaliert"));
   // ---------------- Posteingang (entfällt komplett, wenn leer) ----------------
-  var eskalierte = ALLE.filter(function (t) { return t.status === "escalated"; });
   if (eskalierte.length > 0) {
     var pe = document.getElementById("posteingang");
     pe.appendChild(el("h2", null, "⚠ Dein Posteingang — " + eskalierte.length + " eskaliert"));
     eskalierte.forEach(function (t) { pe.appendChild(taskKarte(t, true)); });
+    pe.appendChild(el("div", "zaehler",
+      "Zum Wiederaufnehmen: Task nachschärfen und ihren Status auf open setzen — der Runner startet sie mit neuem Versuchsbudget."));
 
     if (D.roh && D.roh.eskalationen && D.roh.eskalationen.trim() !== "") {
-      var det = el("details");
-      det.appendChild(el("summary", null, "Eskalationsprotokoll (escalations.md)"));
-      det.appendChild(el("pre", null, D.roh.eskalationen));
-      pe.appendChild(det);
+      pe.appendChild(aufklapper("eskalationen", "Eskalationsprotokoll (escalations.md)", el("pre", null, D.roh.eskalationen)));
     }
-
     // Letztes Verifier-Urteil — beim Nachvollziehen einer Eskalation der
     // erste Anlaufpunkt.
     if (D.verdict) {
-      var dv = el("details");
-      dv.appendChild(el("summary", null, "Letztes Verifier-Urteil"));
-      dv.appendChild(el("pre", null, D.verdict));
-      pe.appendChild(dv);
+      pe.appendChild(aufklapper("verdict", "Letztes Verifier-Urteil", el("pre", null, D.verdict)));
     }
-
     // Zuletzt geprüfter Diff, ggf. gekürzt (Spec §7).
     if (D.diff) {
-      var dd = el("details");
-      dd.appendChild(el("summary", null,
-        "Zuletzt geprüfter Diff" + (D.diffGekuerzt ? " (gekürzt)" : "")));
+      var dd = el("div");
       if (D.diffGekuerzt) {
-        dd.appendChild(el("div", "zaehler",
-          "Gekürzt bei 200 KB — vollständig in loop/state/current-diff.patch"));
+        dd.appendChild(el("div", "zaehler", "Gekürzt bei 200 KB — vollständig in loop/state/current-diff.patch"));
       }
       dd.appendChild(el("pre", null, D.diff));
-      pe.appendChild(dd);
+      pe.appendChild(aufklapper("diff", "Zuletzt geprüfter Diff" + (D.diffGekuerzt ? " (gekürzt)" : ""), dd));
     }
   }
 
-  // ---------------- Verifiziert ----------------
+  // ---------------- Backlog ----------------
+  var bl = document.getElementById("backlog");
+  bl.appendChild(el("h2", null, "Backlog"));
+  if (offen.length === 0) {
+    bl.appendChild(el("div", "leer", "Keine offenen Tasks — neue unten formulieren."));
+  } else {
+    offen.forEach(function (t) { bl.appendChild(taskKarte(t, false)); });
+  }
+
+  // ---------------- Verifiziert (neueste zuerst) ----------------
+  function shaVerweis(sha) {
+    var kurz = sha.substring(0, 8);
+    if (!D.remoteUrl) { return el("span", "kennung", kurz); }
+    var a = el("a", "kennung", kurz);
+    a.href = D.remoteUrl + "/commit/" + sha;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
   var vf = document.getElementById("verifiziert");
   vf.appendChild(el("h2", null, "Verifiziert"));
-  var zeilenDone = String((D.roh && D.roh.done) || "").split(/\r?\n/)
-    .map(function (z) { return z.match(/^-\s*(\S+)\s*\|\s*(.*?)\s*\|\s*([0-9a-f]+)\s*\|\s*(.*)$/); })
-    .filter(Boolean);
-  if (zeilenDone.length === 0) {
+  if (DONE.length === 0) {
     vf.appendChild(el("div", "leer", "Noch nichts verifiziert."));
   } else {
-    zeilenDone.forEach(function (m) {
+    DONE.slice().reverse().forEach(function (d) {
       var k = el("div", "karte"), z = el("div", "zeile");
-      z.appendChild(el("span", "kennung", m[1]));
-      z.appendChild(el("span", "titel", m[2]));
-      var kurz = m[3].substring(0, 8);
-      if (D.remoteUrl) {
-        var a = el("a", "kennung", kurz);
-        a.href = D.remoteUrl + "/commit/" + m[3];
-        a.rel = "noopener noreferrer";
-        z.appendChild(a);
-      } else {
-        z.appendChild(el("span", "kennung", kurz));
-      }
-      z.appendChild(el("span", "zaehler", m[4]));
+      z.appendChild(el("span", "kennung", d.id));
+      mitCode(z.appendChild(el("span", "titel")), d.titel);
+      z.appendChild(shaVerweis(d.sha));
+      z.appendChild(el("span", "zaehler", d.datum));
       k.appendChild(z);
       vf.appendChild(k);
     });
+  }
+  if (D.commits && D.commits.length) {
+    var liste = el("div");
+    D.commits.forEach(function (c) {
+      var z = el("div", "zeile");
+      z.appendChild(shaVerweis(String(c.sha)));
+      z.appendChild(el("span", null, c.titel));
+      liste.appendChild(z);
+    });
+    vf.appendChild(aufklapper("commits",
+      (D.commits.length === 1 ? "Letzter Commit" : "Letzte " + D.commits.length + " Commits") + " (git log)", liste));
   }
 
   // ---------------- Task-Formular ----------------
@@ -307,113 +570,259 @@ window.LOOP_DATA = (function () {
   fm.appendChild(el("h2", null, "Neue Task formulieren"));
   var box = el("div", "karte");
 
+  // Vergebene IDs aus allen drei Quellen: Wer erledigte Tasks aus todo.md
+  // aufräumt, darf trotzdem keine ID doppelt vergeben bekommen.
+  var vergeben = {};
+  ALLE.forEach(function (t) { vergeben[t.id] = true; });
+  DONE.forEach(function (d) { vergeben[d.id] = true; });
+  Object.keys(ESK).forEach(function (id) { vergeben[id] = true; });
   var hoechste = 0;
-  ALLE.forEach(function (t) {
-    var n = parseInt(String(t.id).replace(/^T-/, ""), 10);
+  Object.keys(vergeben).forEach(function (id) {
+    var n = parseInt(String(id).replace(/^T-/, ""), 10);
     if (!isNaN(n) && n > hoechste) { hoechste = n; }
   });
   var naechsteId = "T-" + String(hoechste + 1).padStart(3, "0");
 
-  function feld(beschriftung, mehrzeilig, vorbelegt) {
-    var huelle = el("div");
-    huelle.appendChild(el("div", "zaehler", beschriftung));
+  function feld(schluessel, beschriftung, mehrzeilig) {
+    var lbl = el("label", "feld");
+    lbl.appendChild(el("span", "zaehler", beschriftung));
     var eingabe = document.createElement(mehrzeilig ? "textarea" : "input");
-    if (mehrzeilig) { eingabe.rows = 3; }
-    eingabe.value = vorbelegt || "";
-    eingabe.style.cssText = "width:100%;padding:.4rem;font:inherit;background:var(--hg);"
-      + "color:var(--vg);border:1px solid var(--rahmen);border-radius:.375rem;margin-bottom:.5rem";
-    huelle.appendChild(eingabe);
-    box.appendChild(huelle);
+    if (mehrzeilig) { eingabe.rows = 3; } else { eingabe.type = "text"; }
+    eingabe.className = "eingabe";
+    eingabe.setAttribute("data-feld", schluessel);
+    lbl.appendChild(eingabe);
+    box.appendChild(lbl);
     return eingabe;
   }
 
-  var eId    = feld("ID", false, naechsteId);
-  var eTitel = feld("Titel", false, "");
-  var eZiel  = feld("Ziel (eine testbare Aussage)", true, "");
-  var eAkz   = feld("Akzeptanzkriterien — eine Zeile je Kriterium", true, "");
-  var eScope = feld("Scope (welche Dateien angefasst werden dürfen)", false, "");
+  var eId    = feld("id", "ID", false);
+  eId.value = naechsteId;
+  var idWarnung = el("div", "warntext");
+  idWarnung.setAttribute("aria-live", "polite");
+  box.appendChild(idWarnung);
+  var eTitel = feld("titel", "Titel", false);
+  var eZiel  = feld("ziel", "Ziel (eine testbare Aussage)", true);
+  var eAkz   = feld("akzeptanz", "Akzeptanzkriterien — eine Zeile je Kriterium", true);
+  var eScope = feld("scope", "Scope (welche Dateien angefasst werden dürfen)", false);
 
   var kritisch = document.createElement("input");
   kritisch.type = "checkbox";
+  kritisch.setAttribute("data-feld", "kritisch");
   var lblK = el("label", "schalter");
   lblK.appendChild(kritisch);
   lblK.appendChild(el("span", null, "als kritisch markieren"));
-  box.appendChild(lblK);
+  box.appendChild(el("div")).appendChild(lblK);   // eigene Zeile, nicht neben den Knöpfen
 
   var ausgabe = el("pre", null, "");
   var knopf = el("button", null, "In die Zwischenablage");
-  knopf.style.cssText = "margin:.5rem .5rem .5rem 0;padding:.4rem .9rem;font:inherit;cursor:pointer;"
-    + "background:var(--karte);color:var(--vg);border:1px solid var(--rahmen);border-radius:.375rem";
+  knopf.type = "button";
+  var leeren = el("button", null, "Leeren");
+  leeren.type = "button";
 
+  function zeilenVon(text) {
+    return String(text || "").split(/\r?\n/).map(function (s) { return s.trim(); })
+      .filter(function (s) { return s !== ""; });
+  }
   function bauen() {
     var zeilen = [];
-    zeilen.push("## " + (eId.value || naechsteId) + ": " + (eTitel.value || "Kurztitel")
+    var titel = eTitel.value.replace(/\s+/g, " ").trim();
+    zeilen.push("## " + (eId.value.trim() || naechsteId) + ": " + (titel || "Kurztitel")
       + " [status: open] [critical: " + (kritisch.checked ? "yes" : "no") + "]");
-    zeilen.push("**Ziel:** " + (eZiel.value || ""));
+    var ziel = zeilenVon(eZiel.value);
+    zeilen.push(("**Ziel:** " + (ziel.shift() || "")).trim());
+    ziel.forEach(function (s) { zeilen.push(s); });
     zeilen.push("**Akzeptanz:**");
-    var k = (eAkz.value || "").split(/\r?\n/).filter(function (s) { return s.trim() !== ""; });
+    var k = zeilenVon(eAkz.value);
     if (k.length === 0) { k = ["prüfbares Kriterium"]; }
-    k.forEach(function (s) { zeilen.push("- [ ] " + s.trim().replace(/^-\s*(\[[ xX]\]\s*)?/, "")); });
-    zeilen.push("**Scope:** " + (eScope.value || ""));
+    k.forEach(function (s) { zeilen.push("- [ ] " + s.replace(/^(?:[-*]\s*)?(?:\[[ xX]\]\s*)?/, "")); });
+    zeilen.push(("**Scope:** " + eScope.value.replace(/\s+/g, " ").trim()).trim());
     return zeilen.join("\n");
   }
-  function aktualisieren() { setzeText(ausgabe, bauen()); }
-  [eId, eTitel, eZiel, eAkz, eScope].forEach(function (e) { e.addEventListener("input", aktualisieren); });
+  function pruefeId() {
+    var id = eId.value.trim(), text = "";
+    if (id !== "" && !/^T-\d+$/.test(id)) {
+      text = "Format: T-<Zahl>, z. B. " + naechsteId + " — andere IDs übergeht der Runner stillschweigend.";
+    } else if (vergeben[id]) {
+      text = id + " ist bereits vergeben, IDs werden nie wiederverwendet — nächste freie: " + naechsteId + ".";
+    }
+    setzeText(idWarnung, text);
+  }
+
+  var ENTWURF = "agentLoopReportEntwurf:" + location.pathname;
+  var FELDER = [eId, eTitel, eZiel, eAkz, eScope];
+  function entwurfSichern() {
+    var werte = {};
+    FELDER.forEach(function (e) { werte[e.getAttribute("data-feld")] = e.value; });
+    werte.kritisch = kritisch.checked;
+    // Nur eine von Hand geänderte ID festhalten — sonst folgt sie weiter der
+    // nächsten freien Nummer.
+    if (eId.value === naechsteId) { delete werte.id; }
+    schreib(SITZUNG, ENTWURF, JSON.stringify(werte));
+  }
+  function aktualisieren() { pruefeId(); setzeText(ausgabe, bauen()); entwurfSichern(); }
+  FELDER.forEach(function (e) { e.addEventListener("input", aktualisieren); });
   kritisch.addEventListener("change", aktualisieren);
 
+  leeren.addEventListener("click", function () {
+    FELDER.forEach(function (e) { e.value = ""; });
+    eId.value = naechsteId;
+    kritisch.checked = false;
+    aktualisieren();
+    eTitel.focus();
+  });
+
+  // Kopieren mit Rückfallebene: In eingebetteten Vorschauen fehlt oft die
+  // Berechtigung für die Clipboard-API — execCommand funktioniert dort noch.
+  function kopierenAlt(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function textMarkieren(ziel) {
+    try {
+      var r = document.createRange(); r.selectNodeContents(ziel);
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    } catch (e) { /* ohne Markierung weiter */ }
+  }
   knopf.addEventListener("click", function () {
     var text = bauen();
-    function fertig() { setzeText(knopf, "Kopiert ✓"); setTimeout(function () { setzeText(knopf, "In die Zwischenablage"); }, 1500); }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(fertig, function () { setzeText(knopf, "Bitte von Hand kopieren"); });
+    function ergebnis(ok) {
+      if (ok) {
+        setzeText(knopf, "Kopiert ✓");
+        setTimeout(function () { setzeText(knopf, "In die Zwischenablage"); }, 1500);
+      } else {
+        setzeText(knopf, "Bitte von Hand kopieren (Strg+C)");
+        textMarkieren(ausgabe);
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { ergebnis(true); },
+        function () { ergebnis(kopierenAlt(text)); });
     } else {
-      setzeText(knopf, "Bitte von Hand kopieren");
+      ergebnis(kopierenAlt(text));
     }
   });
 
   box.appendChild(knopf);
+  box.appendChild(leeren);
   box.appendChild(el("div", "zaehler", "Block in loop/tasks/todo.md einfügen — der Report schreibt bewusst nicht selbst."));
   box.appendChild(ausgabe);
   fm.appendChild(box);
-  aktualisieren();
 
   // ---------------- Regeln aus Fehlern ----------------
   if (D.roh && D.roh.lessons && D.roh.lessons.trim() !== "") {
     var anzahl = D.roh.lessons.split(/\r?\n/).filter(function (z) { return /^\s*-\s+\S/.test(z); }).length;
     var ls = document.getElementById("lessons");
     ls.appendChild(el("h2", null, "Regeln aus Fehlern"));
-    var dl = el("details");
-    dl.appendChild(el("summary", null, anzahl + " Regel(n) aus lessons.md"));
-    dl.appendChild(el("pre", null, D.roh.lessons));
-    ls.appendChild(dl);
+    ls.appendChild(aufklapper("lessons", anzahl + " Regel(n) aus lessons.md", el("pre", null, D.roh.lessons)));
   }
 
-  // ---------------- Selbstnachladen (nur bei aktivem Lauf) ----------------
-  var SCHLUESSEL = "agentLoopReportNachladen";
-  var nachladenAn = localStorage.getItem(SCHLUESSEL) !== "aus";
+  // ---------------- Zustand über das Neuladen hinweg ----------------
+  // Ohne das klappte jedes Nachladen alles zu, sprang nach oben und löschte
+  // einen halb getippten Task-Entwurf. sessionStorage gilt je Tab und Datei.
+  var ZUSTAND = "agentLoopReportZustand:" + location.pathname;
+  function zustandSichern() {
+    var auf = [];
+    Array.prototype.forEach.call(document.querySelectorAll("details[data-schluessel]"), function (d) {
+      if (d.open) { auf.push(d.getAttribute("data-schluessel")); }
+    });
+    var a = document.activeElement, fokus = null;
+    if (a && a.getAttribute && a.getAttribute("data-feld")) {
+      fokus = { feld: a.getAttribute("data-feld"), von: a.selectionStart, bis: a.selectionEnd };
+    }
+    schreib(SITZUNG, ZUSTAND, JSON.stringify({ auf: auf, scroll: window.pageYOffset, fokus: fokus }));
+    entwurfSichern();
+  }
+  window.addEventListener("pagehide", zustandSichern);
 
+  (function wiederherstellen() {
+    var entwurf = null, zustand = null;
+    try { entwurf = JSON.parse(lies(SITZUNG, ENTWURF) || "null"); } catch (e) { entwurf = null; }
+    try { zustand = JSON.parse(lies(SITZUNG, ZUSTAND) || "null"); } catch (e) { zustand = null; }
+    if (entwurf) {
+      FELDER.forEach(function (e) {
+        var k = e.getAttribute("data-feld");
+        if (typeof entwurf[k] === "string") { e.value = entwurf[k]; }
+      });
+      kritisch.checked = entwurf.kritisch === true;
+    }
+    setzeText(ausgabe, bauen());
+    pruefeId();
+    if (!zustand) { return; }
+    var auf = {};
+    (zustand.auf || []).forEach(function (k) { auf[k] = true; });
+    Array.prototype.forEach.call(document.querySelectorAll("details[data-schluessel]"), function (d) {
+      if (auf[d.getAttribute("data-schluessel")]) { d.open = true; }
+    });
+    if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
+    if (zustand.scroll > 0) { window.scrollTo(0, zustand.scroll); }
+    if (zustand.fokus) {
+      var ziel = box.querySelector('[data-feld="' + String(zustand.fokus.feld).replace(/[^a-z]/g, "") + '"]');
+      if (ziel) {
+        try {
+          ziel.focus({ preventScroll: true });
+          if (typeof zustand.fokus.von === "number" && ziel.setSelectionRange) {
+            ziel.setSelectionRange(zustand.fokus.von, zustand.fokus.bis);
+          }
+        } catch (e) { /* Fokus ist Komfort, kein Muss */ }
+      }
+    }
+  })();
+
+  // ---------------- Selbstnachladen ----------------
+  // Während eines Laufs alle 3 s, sonst alle 10 s — so wird auch eine Seite
+  // live, die vor dem Start des Loops geöffnet wurde. Nachgeladen wird nie
+  // mitten in einer Eingabe oder während Text markiert ist.
+  var SCHLUESSEL = "agentLoopReportNachladen";
+  var takt = D.laufAktiv ? 3000 : 10000;
   var kasten = document.createElement("input");
   kasten.type = "checkbox";
-  kasten.checked = nachladenAn;
+  kasten.checked = lies(LOKAL, SCHLUESSEL) !== "aus";
   var lbl = el("label", "schalter");
   lbl.appendChild(kasten);
-  lbl.appendChild(el("span", null, "alle 3 s neu laden"));
-  document.getElementById("status").appendChild(lbl);
+  lbl.appendChild(el("span", null, "automatisch aktualisieren"));
+  lbl.appendChild(el("span", "zaehler", D.laufAktiv ? "(alle 3 s, Lauf aktiv)" : "(alle 10 s, wartet auf einen Lauf)"));
+  zweite.appendChild(lbl);
 
-  var uhr = null;
+  var letzteEingabe = 0, zeigerUnten = false, uhr = null;
+  document.addEventListener("keydown", function () { letzteEingabe = Date.now(); }, true);
+  document.addEventListener("input", function () { letzteEingabe = Date.now(); }, true);
+  document.addEventListener("pointerdown", function () { zeigerUnten = true; }, true);
+  document.addEventListener("pointerup", function () { zeigerUnten = false; }, true);
+  document.addEventListener("pointercancel", function () { zeigerUnten = false; }, true);
+
+  // Tippen und Ziehen schieben das Nachladen immer auf. Eine stehen gelassene
+  // Markierung höchstens eine Minute lang — sonst fröre die Live-Ansicht ein,
+  // weil irgendwo noch Text markiert ist.
+  function darfNachladen(wartetSeit) {
+    if (zeigerUnten || Date.now() - letzteEingabe < 4000) { return false; }
+    var s = window.getSelection ? window.getSelection() : null;
+    var markiert = s && !s.isCollapsed && String(s).trim() !== "";
+    return !markiert || Date.now() - wartetSeit > 60000;
+  }
   function steuern() {
     if (uhr) { clearTimeout(uhr); uhr = null; }
-    if (kasten.checked && D.laufAktiv) {
-      uhr = setTimeout(function () { location.reload(); }, 3000);
-    }
+    if (!kasten.checked) { return; }
+    var wartetSeit = 0;
+    uhr = setTimeout(function versuch() {
+      if (!kasten.checked) { return; }
+      if (!wartetSeit) { wartetSeit = Date.now(); }
+      if (!darfNachladen(wartetSeit)) { uhr = setTimeout(versuch, 1000); return; }
+      zustandSichern();
+      location.reload();
+    }, takt);
   }
   kasten.addEventListener("change", function () {
-    localStorage.setItem(SCHLUESSEL, kasten.checked ? "an" : "aus");
+    schreib(LOKAL, SCHLUESSEL, kasten.checked ? "an" : "aus");
     steuern();
   });
-  if (!D.laufAktiv) {
-    lbl.appendChild(el("span", "zaehler", " (kein Lauf aktiv)"));
-  }
   steuern();
 })();
 </script>
