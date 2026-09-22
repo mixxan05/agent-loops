@@ -4,91 +4,158 @@
   Liest die Quelldateien roh ein, serialisiert sie zu JSON und ersetzt damit
   den Platzhalter im Template. Parst nichts: die Aufbereitung liegt im Template.
 
-  Aufruf ohne Parameter (manuell):   .\loop\report.ps1 -ProjectDir .
-  Aufruf durch den Runner:           mit -Iteration/-AktuelleTask/-Versuch/-LaufAktiv
+  Aufruf ohne Laufzeitwerte (manuell):  powershell -NoProfile -ExecutionPolicy Bypass -File loop\report.ps1 -ProjectDir .
+  Aufruf durch den Runner:              mit -Iteration/-AktuelleTask/-Versuch/-Phase/-LaufAktiv
 #>
 param(
     [Parameter(Mandatory=$true)][string]$ProjectDir,
     [int]$Iteration = 0,
     [string]$AktuelleTask = "",
     [int]$Versuch = 0,
+    [string]$Phase = "",
     [switch]$LaufAktiv
 )
 
 $ErrorActionPreference = "Stop"
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+# Projektpfad absolut und ohne Wildcard-Auswertung auflösen (wie run-loop.ps1):
+# [IO.File] löst relative Pfade gegen das Startverzeichnis des Prozesses auf, nicht
+# gegen die PowerShell-Location — nach einem "cd" in einer offenen Sitzung liefe
+# ".\loop\report.ps1 -ProjectDir ." sonst ins Leere oder in ein fremdes Projekt.
+# Und Resolve-Path/Test-Path lesen "[" und "]" als Platzhalter.
+$basis = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
+$prozessCwd = [System.Environment]::CurrentDirectory
+if ($prozessCwd -match '[\[\]]' -and $basis -notmatch '[\[\]]') { $basis = $prozessCwd }
+if ($ProjectDir -match '^~([\\/]|$)') { $ProjectDir = $HOME + $ProjectDir.Substring(1) }
+if (-not [System.IO.Path]::IsPathRooted($ProjectDir)) { $ProjectDir = Join-Path $basis $ProjectDir }
+$ProjectDir = [System.IO.Path]::GetFullPath($ProjectDir)
+if ($ProjectDir.Length -gt 3) { $ProjectDir = $ProjectDir.TrimEnd('\') }
 $LoopDir  = Join-Path $ProjectDir "loop"
 $StateDir = Join-Path $LoopDir "state"
 
+function Test-Datei([string]$Pfad) { return [System.IO.File]::Exists($Pfad) }
+# ReadAllText entfernt eine BOM am Dateianfang — report.sh tut dasselbe.
 function Lies([string]$Pfad) {
-    if (Test-Path $Pfad) { return [System.IO.File]::ReadAllText($Pfad, [System.Text.UTF8Encoding]::new($false)) }
+    if (Test-Datei $Pfad) { return [System.IO.File]::ReadAllText($Pfad, $Utf8NoBom) }
     return ""
 }
+# Steuerzeichen entfernen — exakt wie report.sh (Paritätspunkt): erst
+# ANSI-Farbsequenzen aus farbiger Gate-Ausgabe, dann alles unter U+0020 außer
+# Tab, LF und CR. ConvertTo-Json würde sie sonst als Escape erhalten, und die
+# Seite zeigte Reste wie "[31m".
+function Saeubere([string]$Text) {
+    $Text = [regex]::Replace($Text, '\x1b\[[0-9;]*[@-~]', '')
+    return [regex]::Replace($Text, '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+}
+function Zahl($Wert) { $n = 0; if ("$Wert" -match '^\d+$' -and [int]::TryParse("$Wert", [ref]$n)) { return $n } return 0 }
+# git direkt starten und seine Ausgabe ausdrücklich als UTF-8 lesen. Über
+# "cmd /c" dekodierte PowerShell sie mit der Konsolen-Codepage (CP850) — aus
+# "Zugangsschlüssel" in einem Commit-Titel wurde "Zugangsschl├╝ssel". Die
+# Codepage umzustellen verbietet sich: Sie gilt für das ganze Terminal.
 function GitAus([string]$ArgLine) {
-    $out = cmd /c ("git -C `"$ProjectDir`" $ArgLine 2>&1")
-    if ($LASTEXITCODE -ne 0) { return "" }
-    return (@($out) -join "`n")
-}
-
-# --- Konfiguration (für Agentennamen und Grenzwerte) ---
-$agent = ""; $verifier = ""; $maxVersuche = 0; $maxIterationen = 0
-$cfgPfad = Join-Path $LoopDir "loop.config.json"
-if (Test-Path $cfgPfad) {
     try {
-        $cfg = Lies $cfgPfad | ConvertFrom-Json
-        $agent = [string]$cfg.agent
-        $maxVersuche = [int]$cfg.maxAttemptsPerTask
-        $maxIterationen = [int]$cfg.maxIterationsPerRun
-        $verifierAn = ("$($cfg.verifierEnabled)" -match "^(?i)true$")
-        if ($verifierAn) {
-            $verifier = if ([string]::IsNullOrWhiteSpace($cfg.verifierAgent)) { $agent } else { [string]$cfg.verifierAgent }
-        } else { $verifier = "deaktiviert" }
-    } catch { }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo("git", $ArgLine)
+        $psi.WorkingDirectory = $ProjectDir
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $Utf8NoBom
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $fehlerAusgabe = $p.StandardError.ReadToEndAsync()   # parallel leeren, sonst droht ein Deadlock
+        $out = $p.StandardOutput.ReadToEnd()
+        $p.WaitForExit()
+        $null = $fehlerAusgabe.Result
+        if ($p.ExitCode -ne 0) { return "" }
+        return $out.TrimEnd("`r", "`n")
+    } catch { return "" }
 }
 
-# --- Laufzeitwerte: Parameter haben Vorrang, sonst aus state/ ---
-$taskJetzt = if ($AktuelleTask -ne "") { $AktuelleTask } else { (Lies (Join-Path $StateDir "current-task.txt")).Trim() }
+$templatePfad = Join-Path $LoopDir "report-template.html"
+if (-not (Test-Datei $templatePfad)) {
+    Write-Output "  - Report übersprungen: report-template.html fehlt."
+    exit 0
+}
+
+# --- Konfiguration: jeder Wert einzeln — ein kaputter Wert verdirbt keinen anderen ---
+$agent = ""; $verifier = ""; $maxVersuche = 0; $maxIterationen = 0; $timeoutMinuten = 0
+$cfg = $null
+try { $cfg = Lies (Join-Path $LoopDir "loop.config.json") | ConvertFrom-Json } catch { }
+if ($null -ne $cfg) {
+    $agent = Saeubere ([string]$cfg.agent)
+    $maxVersuche = Zahl $cfg.maxAttemptsPerTask
+    $maxIterationen = Zahl $cfg.maxIterationsPerRun
+    $timeoutMinuten = Zahl $cfg.agentTimeoutMinutes
+    # Fehlt verifierEnabled, gilt es als an — wie in beiden Runnern.
+    $verifierAn = $true
+    if ($cfg.PSObject.Properties["verifierEnabled"]) { $verifierAn = ("$($cfg.verifierEnabled)" -match "^(?i)true$") }
+    if ($verifierAn) {
+        $verifier = if ([string]::IsNullOrWhiteSpace($cfg.verifierAgent)) { $agent } else { Saeubere ([string]$cfg.verifierAgent) }
+    } else { $verifier = "deaktiviert" }
+}
+
+# --- Laufzeitwerte: Parameter haben Vorrang. Nur ein manueller Aufruf (ohne
+# -LaufAktiv) greift auf state/current-task.txt zurück — während eines Laufs gibt
+# der Runner die Task immer selbst an. ---
+$taskJetzt = $AktuelleTask
+if ($taskJetzt -eq "" -and -not $LaufAktiv) { $taskJetzt = Lies (Join-Path $StateDir "current-task.txt") }
+$taskJetzt = (Saeubere $taskJetzt).Trim()
 if ($taskJetzt -eq "") { $taskJetzt = $null }
+$phaseJetzt = if (@("worker", "gates", "verifier") -ccontains $Phase) { $Phase } else { $null }
 
-$versucheMap = @{}
-$attPfad = Join-Path $StateDir "attempts.json"
-if (Test-Path $attPfad) {
-    try {
-        $obj = Lies $attPfad | ConvertFrom-Json
-        foreach ($p in $obj.PSObject.Properties) { $versucheMap[$p.Name] = [int]$p.Value }
-    } catch { }
+# --- Versuchszähler: nur gültige Paare "T-<n>": <Zahl> übernehmen ---
+# attempts.json gehört dem Runner. Ist sie beschädigt (oder von einem Agenten
+# manipuliert), darf das weder die Seite zerlegen noch fremde Schlüssel
+# durchreichen — dieselbe Extraktion wie in report.sh.
+$versucheMap = [ordered]@{}
+foreach ($m in [regex]::Matches((Lies (Join-Path $StateDir "attempts.json")), '"(T-[0-9]+)"\s*:\s*([0-9]+)')) {
+    $versucheMap[$m.Groups[1].Value] = Zahl $m.Groups[2].Value
 }
 
 # --- Commits ---
-# Trenner als %x7C statt "|": GitAus geht über cmd /c, und dort wäre ein rohes
-# "|" ein Pipe-Operator — git bekäme es nie zu sehen, der Aufruf schlüge fehl
-# und die Commit-Liste bliebe leer. %x7C ist ein git-Pretty-Platzhalter für das
-# Byte 0x7C; die Ausgabe ist unverändert "sha|titel".
+# Trenner als %x7C (git-Pretty-Platzhalter für das Byte 0x7C) statt eines rohen
+# "|": identisch zum Bash-Generator und unempfindlich gegen jede Shell dazwischen.
 $commits = @()
-$logAus = GitAus "log --oneline -n 20 --format=%h%x7C%s"
-if ($logAus -ne "") {
-    foreach ($zeile in ($logAus -split "`r?`n")) {
-        if ($zeile -match '^([0-9a-f]+)\|(.*)$') {
-            $commits += [pscustomobject]@{ sha = $Matches[1]; titel = $Matches[2] }
-        }
-    }
+foreach ($zeile in ((GitAus "log -n 20 --format=%h%x7C%s") -split "`r?`n")) {
+    $i = $zeile.IndexOf("|")
+    if ($i -ge 1) { $commits += [pscustomobject]@{ sha = (Saeubere $zeile.Substring(0, $i)); titel = (Saeubere $zeile.Substring($i + 1)) } }
 }
 
-# --- Remote-URL für SHA-Verlinkung ---
-$remote = (GitAus "config --get remote.origin.url").Trim()
-if ($remote -match '^https://github\.com/(.+?)(\.git)?$') { $remote = "https://github.com/$($Matches[1])" }
-elseif ($remote -match '^git@github\.com:(.+?)(\.git)?$')  { $remote = "https://github.com/$($Matches[1])" }
+# --- Remote-URL für SHA-Verlinkung (nur GitHub; Schreibweise wie in report.sh) ---
+$remote = (GitAus "config --get remote.origin.url").Trim().TrimEnd('/')
+if ($remote -cmatch '^https://github\.com/(.+?)(\.git)?$') { $remote = "https://github.com/$($Matches[1])" }
+elseif ($remote -cmatch '^git@github\.com:(.+?)(\.git)?$')  { $remote = "https://github.com/$($Matches[1])" }
 else { $remote = $null }
 
-# --- Diff mit Größengrenze ---
-$diffGrenze = 200KB
+# --- Diff mit Größengrenze (200 KB) ---
+# Gekürzt wird nach Bytes und an einer UTF-8-Zeichengrenze, genau wie in
+# report.sh: Liegt die Grenze in einem Mehrbytezeichen, rückt der Schnitt vor
+# dessen erstes Byte (Folgebytes haben die Form 10xxxxxx). Früher zählte diese
+# Fassung Zeichen, die Bash-Fassung Bytes — bei Umlauten im Diff wichen beide ab.
+$diffGrenze = 204800
 $diffPfad = Join-Path $StateDir "current-diff.patch"
 $diff = $null; $diffGekuerzt = $false
-if (Test-Path $diffPfad) {
-    $diff = Lies $diffPfad
-    if ($diff.Length -gt $diffGrenze) { $diff = $diff.Substring(0, $diffGrenze); $diffGekuerzt = $true }
+if (Test-Datei $diffPfad) {
+    $bytes = [System.IO.File]::ReadAllBytes($diffPfad)
+    $start = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $start = 3 }
+    $ende = $bytes.Length
+    if ($ende -gt $diffGrenze) {
+        $ende = $diffGrenze
+        while ($ende -gt $start -and ($bytes[$ende] -band 0xC0) -eq 0x80) { $ende-- }
+        $diffGekuerzt = $true
+    }
+    $diff = Saeubere ($Utf8NoBom.GetString($bytes, $start, [Math]::Max(0, $ende - $start)))
 }
 
-$verdict = Lies (Join-Path $StateDir "verdict.md")
+# --- Platzhalter-Gates: Dateien, die noch die unveränderte Vorlage enthalten ---
+$platzhalterGates = @()
+foreach ($g in @("gates.ps1", "gates.sh")) {
+    if ((Lies (Join-Path $LoopDir $g)).Contains("Platzhalter-Gates aktiv")) { $platzhalterGates += "loop/$g" }
+}
+
+$verdict = Saeubere (Lies (Join-Path $StateDir "verdict.md"))
 if ($verdict -eq "") { $verdict = $null }
 
 # Zeitstempel kulturunabhängig erzeugen: ":" ist in .NET-Formatzeichenketten der
@@ -98,28 +165,31 @@ $erzeugt = (Get-Date).ToString("yyyy-MM-dd HH:mm", [System.Globalization.Culture
 
 $daten = [ordered]@{
     erzeugt          = $erzeugt
-    projekt          = (Split-Path $ProjectDir -Leaf)
-    loopAn           = (Test-Path (Join-Path $StateDir "loop.enabled"))
+    projekt          = (Saeubere (Split-Path $ProjectDir -Leaf))
+    loopAn           = (Test-Datei (Join-Path $StateDir "loop.enabled"))
     laufAktiv        = [bool]$LaufAktiv
     agent            = $agent
     verifier         = $verifier
     maxVersuche      = $maxVersuche
     aktuelleTask     = $taskJetzt
     aktuellerVersuch = $Versuch
+    phase            = $phaseJetzt
     iteration        = $Iteration
     maxIterationen   = $maxIterationen
+    timeoutMinuten   = $timeoutMinuten
     versuche         = $versucheMap
     remoteUrl        = $remote
     roh              = [ordered]@{
-        todo         = Lies (Join-Path $LoopDir "tasks\todo.md")
-        done         = Lies (Join-Path $LoopDir "tasks\done.md")
-        eskalationen = Lies (Join-Path $StateDir "escalations.md")
-        lessons      = Lies (Join-Path $LoopDir "tasks\lessons.md")
+        todo         = Saeubere (Lies (Join-Path $LoopDir "tasks\todo.md"))
+        done         = Saeubere (Lies (Join-Path $LoopDir "tasks\done.md"))
+        eskalationen = Saeubere (Lies (Join-Path $StateDir "escalations.md"))
+        lessons      = Saeubere (Lies (Join-Path $LoopDir "tasks\lessons.md"))
     }
     commits          = $commits
     verdict          = $verdict
     diffGekuerzt     = $diffGekuerzt
     diff             = $diff
+    platzhalterGates = $platzhalterGates
 }
 
 $json = $daten | ConvertTo-Json -Depth 6 -Compress
@@ -133,15 +203,31 @@ $json = $daten | ConvertTo-Json -Depth 6 -Compress
 #      Fehlermeldung leer. Genau dieses Muster entsteht, wenn der bei 200 KB
 #      abgeschnittene Diff über eine HTML-Datei mitten im Text endet.
 # "\u003c" ist in JSON-Zeichenketten gültig und liefert beim Parsen wieder "<";
-# der geparste Wert ändert sich also nicht.
+# der geparste Wert ändert sich also nicht. (ConvertTo-Json in PowerShell 5.1
+# maskiert "<" meist schon selbst — dieser Schritt garantiert es unabhängig davon.)
 $json = $json.Replace("<", "\u003c")
 
-$templatePfad = Join-Path $LoopDir "report-template.html"
-if (-not (Test-Path $templatePfad)) {
-    Write-Output "  - Report übersprungen: report-template.html fehlt."
-    exit 0
-}
 $html = (Lies $templatePfad).Replace("/*{{LOOP_DATA}}*/", $json)
 
-# UTF-8 ohne BOM schreiben
-[System.IO.File]::WriteAllText((Join-Path $LoopDir "report.html"), $html, [System.Text.UTF8Encoding]::new($false))
+# Erst vollständig in eine Zwischendatei schreiben, dann in einem Schritt
+# ersetzen: Ein Browser, der gerade neu lädt, sieht so nie eine halb geschriebene
+# Seite — der fehlte womöglich das Nachladeskript am Dateiende, und die
+# Live-Ansicht stünde. Die Zwischendatei liegt in state/ (gitignored), damit ein
+# Abbruch nichts in einen WIP-Commit des Runners spült. UTF-8 ohne BOM.
+$ziel = Join-Path $LoopDir "report.html"
+if ([System.IO.Directory]::Exists($StateDir)) {
+    $tmp = Join-Path $StateDir "report-seite.$PID"
+    [System.IO.File]::WriteAllText($tmp, $html, $Utf8NoBom)
+    try {
+        # [NullString]::Value statt $null: PowerShell machte aus $null einen
+        # Leerstring, und Replace würfe mit "leerer Pfad".
+        if (Test-Datei $ziel) { [System.IO.File]::Replace($tmp, $ziel, [NullString]::Value) }
+        else { [System.IO.File]::Move($tmp, $ziel) }
+    } catch {
+        # z. B. hält ein Virenscanner die Datei gerade offen — dann eben direkt.
+        [System.IO.File]::WriteAllText($ziel, $html, $Utf8NoBom)
+        if (Test-Datei $tmp) { [System.IO.File]::Delete($tmp) }
+    }
+} else {
+    [System.IO.File]::WriteAllText($ziel, $html, $Utf8NoBom)
+}
