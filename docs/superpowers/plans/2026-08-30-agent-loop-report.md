@@ -317,7 +317,7 @@ $json = $daten | ConvertTo-Json -Depth 6 -Compress
 # SICHERHEITSKRITISCH: JEDES "<" maskieren, nicht nur "</".
 # "</script>" bricht den Datenblock auf; "<!--" gefolgt von "<script" schickt
 # den HTML-Tokenizer in "script data double escaped" und verschluckt den Block
-# ebenso — die Seite bliebe still auf "Wird geladen ...". < ist in JSON
+# ebenso — die Seite bliebe still auf "Wird geladen ...". \u003c ist in JSON
 # gültig und liefert beim Parsen wieder "<".
 $json = $json.Replace("<", "\u003c")
 
@@ -1476,7 +1476,7 @@ Vor der Meldung „fertig" müssen alle Punkte belegt sein:
 - [ ] Demo-Lauf mit `run-loop.ps1` **und** mit `run-loop.sh` liefert je das erwartete Ergebnis (T-001, T-002 verifiziert, T-003 eskaliert)
 - [ ] Gelöschtes `report-template.html` lässt den Lauf regulär mit Exit 0 enden
 - [ ] Ein Task-Titel mit `<script>` erscheint als Text; `window.EINGESCHLEUST` bleibt `undefined`
-- [ ] Der Datenblock enthält kein rohes `</script>` — beide Generatoren maskieren `</` zu `<\/`
+- [ ] Der Datenblock enthält kein rohes `<` — beide Generatoren maskieren jedes `<` (Spec §7)
 - [ ] `loop/report.html` beginnt nicht mit einem BOM; Umlaute sind im Browser korrekt
 - [ ] Installer ergänzt `loop/report.html` in beiden Zweigen (frisch und Bestandsinstallation), in `install.ps1` wie in `install.sh`
 - [ ] Posteingang fehlt vollständig, wenn nichts eskaliert ist

@@ -44,13 +44,13 @@ run-loop.sh   ──┘
 
 **Das Skript parst nicht.** Es liest die Quelldateien als Rohtext, ergänzt die übergebenen Laufzeitwerte, serialisiert beides zu JSON und ersetzt damit den Platzhalter im Template. Das sind rund 40 Zeilen ohne Interpretation der Inhalte.
 
-Wird `report.ps1|sh` ohne Parameter aufgerufen (manuell, ohne Lauf), werden die Laufzeitwerte aus `loop/state/` gelesen, soweit vorhanden, und `laufAktiv` auf `false` gesetzt.
+Wird `report.ps1|sh` nur mit dem Projektverzeichnis aufgerufen (manuell, ohne Lauf), wird die aktuelle Task aus `loop/state/current-task.txt` gelesen, soweit vorhanden, und `laufAktiv` auf `false` gesetzt. Während eines Laufs (`-LaufAktiv`) gibt der Runner die Task immer selbst an; der Rückgriff auf die Datei entfällt dann.
 
 **Die gesamte Aufbereitung liegt im Template** — Markdown-Rendering, Statusfarben, Aufklappen, Sortierung, Zählungen. Dieser Teil existiert einmal und ist auf beiden Plattformen per Konstruktion identisch.
 
-**Live-Ansicht ohne Server:** Die Daten sind in die Datei eingebettet, nicht per Netzwerk nachgeladen. Damit greift keine CORS-Beschränkung und `file://` genügt. Die Seite lädt sich per JavaScript alle 3 Sekunden neu; da der Runner nach jeder Iteration neu schreibt, entsteht eine Live-Ansicht ohne laufenden Prozess. Das Nachladen ist über einen Schalter in der Seite abstellbar (Zustand in `localStorage`), damit Aufgeklapptes beim Lesen nicht wegspringt.
+**Live-Ansicht ohne Server:** Die Daten sind in die Datei eingebettet, nicht per Netzwerk nachgeladen. Damit greift keine CORS-Beschränkung und `file://` genügt. Die Seite lädt sich per JavaScript neu — während eines Laufs alle 3 Sekunden, sonst alle 10, damit auch eine vor dem Start geöffnete Seite live wird. Aufgeklappte Bereiche, Scrollposition und ein angefangener Task-Entwurf überstehen das Neuladen (`sessionStorage`), und nachgeladen wird nie während einer Eingabe oder Textmarkierung. Das Nachladen bleibt über einen Schalter abstellbar (Zustand in `localStorage`). Ein kleines Skript im `<head>` lädt einmal nach, falls der Browser die Datei gerade beim Schreiben erwischt hat und das Hauptskript fehlt.
 
-**Aufrufpunkte:** Start des Laufs, nach jeder Iteration, Ende des Laufs. Zusätzlich als eigenständiges Skript `loop/report.ps1|sh` für die Erzeugung ohne Lauf.
+**Aufrufpunkte:** Start des Laufs, Beginn jeder Phase einer Iteration (Worker, Gates, Verifier) und Ende des Laufs — auf jedem Weg, auch bei Iterationslimit, Strg+C oder Fehler (`finally` bzw. `trap`). So zeigt die Seite, woran gerade gearbeitet wird, statt eine Iteration hinterherzuhinken. Zusätzlich als eigenständiges Skript `loop/report.ps1|sh` für die Erzeugung ohne Lauf.
 
 ## 4. Datenvertrag
 
@@ -65,11 +65,13 @@ Das eingebettete JSON ist der Vertrag zwischen beiden Runnern und dem Template. 
   "agent":          "claude-code",
   "verifier":       "claude-code",        // oder "deaktiviert"
   "maxVersuche":    3,
-  "aktuelleTask":   "T-003",              // aus state/current-task.txt, oder null
-  "aktuellerVersuch": 1,                  // 0 wenn keine Task aktiv
+  "aktuelleTask":   "T-003",              // vom Runner übergeben (manuell: state/current-task.txt), oder null
+  "aktuellerVersuch": 1,                  // der laufende Versuch; 0 wenn keine Task aktiv
+  "phase":          "verifier",           // "worker" | "gates" | "verifier" | null
   "iteration":      3,
   "maxIterationen": 20,
-  "versuche":       { "T-003": 1 },       // aus state/attempts.json
+  "timeoutMinuten": 30,                   // agentTimeoutMinutes — für den Hinweis "veralteter Lauf"
+  "versuche":       { "T-003": 1 },       // aus state/attempts.json, nur gültige Paare "T-n": Zahl
   "remoteUrl":      "https://github.com/…", // oder null; für SHA-Verlinkung
   "roh": {
     "todo":         "…",                  // Dateiinhalt unverändert
@@ -82,11 +84,14 @@ Das eingebettete JSON ist der Vertrag zwischen beiden Runnern und dem Template. 
   ],
   "verdict":        "…",                  // state/verdict.md, oder null
   "diffGekuerzt":   false,                // true, wenn der Diff die Grenze überschritt
-  "diff":           "…"                   // state/current-diff.patch, max. 200 KB
+  "diff":           "…",                  // state/current-diff.patch, max. 204800 Bytes
+  "platzhalterGates": ["loop/gates.sh"]   // Gate-Dateien mit unveränderter Vorlage
 }
 ```
 
-Fehlt eine Quelle, wird der typgerechte Leerwert gesetzt — nie eine Ausnahme: Zeichenketten werden zum Leerstring, `versuche` zu `{}`, `commits` zu `[]`, Einzelwerte wie `aktuelleTask`, `verdict`, `diff` und `remoteUrl` zu `null`. `attempts.json` existiert erst nach dem ersten Fehlversuch; `versuche` ist davor `{}`, nicht `null`.
+Fehlt eine Quelle, wird der typgerechte Leerwert gesetzt — nie eine Ausnahme: Zeichenketten werden zum Leerstring, `versuche` zu `{}`, `commits` und `platzhalterGates` zu `[]`, Einzelwerte wie `aktuelleTask`, `phase`, `verdict`, `diff` und `remoteUrl` zu `null`. `attempts.json` existiert erst nach dem ersten Fehlversuch; `versuche` ist davor `{}`, nicht `null`.
+
+Beide Generatoren bereiten Zeichenketten identisch auf: Eine BOM am Dateianfang entfällt, ANSI-Farbsequenzen (ESC `[` … Buchstabe) und die übrigen Steuerzeichen unter U+0020 außer Tab, LF und CR werden entfernt, abschließende Zeilenumbrüche bleiben erhalten. Der Diff wird nach Bytes an einer UTF-8-Zeichengrenze gekürzt. `demo/verify-parity.sh` vergleicht alle Felder beider Generatoren für feindliche Eingaben.
 
 Das Template parst `roh.todo` clientseitig nach dem Taskblock-Format der Toolkit-Spec §5 (Kopfzeile `## T-xxx: … [status: …] [critical: …]`, `**Ziel:**`, `**Akzeptanz:**` mit Checkboxen, `**Scope:**`, `**Feedback Versuch N (Quelle: …):**`). Die Statuszeile wird wie in beiden Runnern zeilenendverankert erkannt, damit ein `[status: done]` im Titel die Anzeige nicht verfälscht.
 
@@ -121,9 +126,11 @@ Das Formular **schreibt nicht** in `todo.md`. Der Anwender fügt den Block selbs
 
 Daraus folgt eine zwingende Maskierung: Beide Generatoren ersetzen im fertigen JSON **jedes** `<` durch `\u003c`, bevor sie es einsetzen. Zwei Ausbruchswege sind belegt: Ein `</script>` aus Agenten-Text beendet den Datenblock vorzeitig, und ein `<!--` gefolgt von einem `<script` ohne schließendes `-->` schickt den HTML-Tokenizer in den Zustand *script data double escaped*, in dem er den gesamten Datenblock verschluckt — die Seite bleibt dann still auf „Wird geladen …" stehen (mit einem spezifikationstreuen Parser nachgewiesen). Eine Maskierung nur von `</` deckt den zweiten Fall nicht ab. `\u003c` ist in JSON-Zeichenketten gültig und liefert beim Parsen wieder `<`.
 
-**Größenbegrenzung.** Der Diff wird bei 200 KB abgeschnitten, `diffGekuerzt` auf `true` gesetzt und in der Ansicht auf `loop/state/current-diff.patch` verwiesen. `git log` liefert maximal 20 Einträge.
+**Größenbegrenzung.** Der Diff wird bei 200 KB (204800 Bytes, an einer UTF-8-Zeichengrenze) abgeschnitten, `diffGekuerzt` auf `true` gesetzt und in der Ansicht auf `loop/state/current-diff.patch` verwiesen. `git log` liefert maximal 20 Einträge. Große Inhalte laufen im Bash-Generator über Dateien und linear durch awk — nie über Umgebungsvariablen oder Argumente, die Linux auf 128 KiB je Zeichenkette begrenzt.
 
-**Fehlendes Template** führt zu einer Warnung, nicht zum Abbruch.
+**Atomares Schreiben.** Beide Generatoren schreiben die Seite erst vollständig in eine Zwischendatei unter `loop/state/` und ersetzen `report.html` dann in einem Schritt. Ein Browser, der gerade neu lädt, sieht so nie eine halbe Seite, der das Nachladeskript am Dateiende fehlen würde.
+
+**Fehlendes Template** führt zu einer Warnung, nicht zum Abbruch; der Runner zeigt sie einmal pro Lauf an.
 
 **Encoding:** `loop/report.html` wird als UTF-8 **ohne** BOM geschrieben und trägt `<meta charset="utf-8">`. Das entspricht der Toolkit-Regel: `.ps1` mit BOM, alles andere ohne.
 
@@ -154,7 +161,9 @@ Der Report hängt sich an die vorhandene Demo-als-Testsuite (`CONTRIBUTING.md`).
 - Bei gelöschtem `report-template.html` läuft die Demo vollständig durch, Exit-Code unverändert, Warnung erscheint
 - Ein Task-Titel mit `"`, `\`, `<script>alert(1)</script>`, Zeilenumbruch und Umlauten führt in beiden Runnern zu **identischem** JSON, und die erzeugte Seite zeigt den Titel als Text an, ohne das Skript auszuführen
 
-**Sichtprüfung** einmalig gegen einen echten Lauf: Live-Nachladen funktioniert, Aufklappen funktioniert, leerer Posteingang wird ausgeblendet.
+**Gerenderte Seite:** `demo/verify-report.ps1` prüft die Kriterien zusätzlich im Browser (headless Edge oder Chrome, falls vorhanden): Zählwerk, Posteingang, Verifiziert-Liste, keine eingeschleusten Elemente, genau drei Skriptblöcke.
+
+**Sichtprüfung** einmalig gegen einen echten Lauf: Live-Nachladen funktioniert (auch für eine vor dem Lauf geöffnete Seite), Aufklappen, Scrollposition und Formular-Entwurf überstehen das Nachladen, leerer Posteingang wird ausgeblendet.
 
 ## 10. Bewusst nicht enthalten
 

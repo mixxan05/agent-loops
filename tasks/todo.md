@@ -29,3 +29,37 @@ Alle E2E-Abnahmekriterien der Spec (§9) nachweislich erfüllt:
 Gefundene und behobene Fallen während des Baus → [lessons.md](lessons.md)
 (PS 5.1 BOM/ANSI, git-stderr unter ErrorActionPreference=Stop, cmd.exe-UTF-8,
 Gates als Subprozess, CWD-Seiteneffekte).
+
+# Agent-Loop-Report — Bauplan (2026-08-30)
+
+Detailplan: [docs/superpowers/plans/2026-08-30-agent-loop-report.md](../docs/superpowers/plans/2026-08-30-agent-loop-report.md)
+Spec: [docs/superpowers/specs/2026-08-30-agent-loop-report-design.md](../docs/superpowers/specs/2026-08-30-agent-loop-report-design.md)
+
+- [x] Tasks 1–10: Prüfskript, Generator (PS), Template (Gerüst, Parser, Backlog,
+      Posteingang, Formular, Lessons, Nachladen), Generator (Bash) mit Paritätstest,
+      Runner-Anbindung, Installer, Dokumentation
+
+# Gesamt-Audit und Härtung (2026-09-21)
+
+Vier unabhängige Audits (Runner, Installer/Hooks, Report-Pipeline, Doku) plus
+Praxistest der Übersichtsseite im Browser; Details im CHANGELOG unter *Unreleased*.
+
+- [x] Übersichtsseite: Live-Ansicht je Phase, Zustand über das Neuladen,
+      Hinweise (Platzhalter-Gates, unlesbare Kopfzeilen, veralteter Lauf)
+- [x] Generatoren: 128-KiB-Grenze, lineares Escaping, volle Parität, atomar
+- [x] Runner: Wiederanlauf nach Abbruch, Diff-Basis je Task, Vertrauensgrenzen,
+      sauberes Arbeitsverzeichnis, CLI-Ausfall, Pfad- und Kodierungsfallen
+- [x] Installer/Hook: Pfade, ANSI-Dateien, Validierung vorab, `.gitattributes`
+- [x] Tests: Browserebene in `verify-report.ps1`, Vollvergleich in `verify-parity.sh`
+- [x] Doku EN/DE, CHANGELOG, CONTRIBUTING, Demo, Lessons
+- [x] Nachtrag (2026-09-22) aus dem Abschlusstest: Strg+C im Bash-Runner beendet
+      den laufenden Agenten sofort (vorher erst nach dessen Ende, bis zu
+      `agentTimeoutMinutes`); der PowerShell-Runner schreibt auch die Meldungen vor
+      der Hauptschleife in UTF-8
+
+Offen, bewusst nicht umgesetzt: Codeblock-bewusste Parser (Kopfzeilen in
+Codeblöcken sind jetzt dokumentiert verboten), Git-Tags und Vergleichslinks im
+CHANGELOG (erfordern einen Push), eine Sperre gegen zwei gleichzeitige Läufe im
+selben Projekt (ein zweiter Runner hielte den laufenden Versuch des ersten für
+abgebrochen und übernähme ihn — bis dahin in README/README.de als Grenze
+dokumentiert).

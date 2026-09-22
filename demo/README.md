@@ -22,12 +22,24 @@ keine echte Agent-CLI, keine Kosten):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1 -ProjectDir .\demo-run
 ```
 
+Aus Git Bash läuft dieselbe Demo auch mit dem Bash-Runner:
+`bash demo-run/loop/run-loop.sh --project-dir demo-run`.
+
 Danach ansehen:
 
+- `demo-run\loop\report.html` — die Übersichtsseite mit allem auf einen Blick
+  (Posteingang mit T-003, verifizierte Tasks, Feedback-Historie)
 - `demo-run\loop\tasks\todo.md` — Feedback-Historie und Status
 - `demo-run\loop\tasks\done.md` — verifizierte Tasks mit Commit-SHA
 - `demo-run\loop\state\escalations.md` — T-003 mit kompletter Begründung
 - `git -C demo-run log --oneline` — die Arbeit des „Agenten" als Commits
+
+Prüfen, ob die Übersichtsseite stimmt (Daten und — mit Edge oder Chrome — die
+gerenderte Seite):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\verify-report.ps1 -ProjectDir .\demo-run -NachVollemLauf
+```
 
 ## Fail-closed-Test
 
@@ -41,11 +53,15 @@ Schalter zurück — deshalb beide Schritte wiederholen:
 .\demo-run\loop\loop-on.cmd           # Schalter wieder AN
 $env:MOCK_NO_VERDICT = "1"
 powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1 -ProjectDir .\demo-run
-# Erwartung: jede Task scheitert am Verifier (fail-closed) und eskaliert
+# Erwartung: 9 Iterationen, alle drei Tasks eskalieren (T-002 scheitert im
+# 1. Versuch an den Gates, alle übrigen Versuche am fehlenden Verdict)
 Remove-Item Env:MOCK_NO_VERDICT
 ```
 
-**Voraussetzung:** Der Mock-Agent ist ein PowerShell-Skript — die Demo braucht
-Windows oder ein installiertes PowerShell (`pwsh`). Das Toolkit selbst läuft
-auch ohne. Mit echter Agent-CLI statt Mock: in `demo-run\loop\loop.config.json`
-das Feld `"agent"` auf `claude-code` (oder `codex`, `cursor`, …) stellen.
+**Voraussetzung:** Die Demo läuft nur unter Windows — `setup-demo.ps1`,
+`install.ps1` und `run-loop.ps1` rufen `cmd.exe` auf, und das Preset `mock`
+startet Windows PowerShell (`powershell`); ein unter macOS/Linux installiertes
+`pwsh` genügt nicht. Das Toolkit selbst (`install.sh`, `run-loop.sh`,
+`report.sh`) läuft auch dort. Mit echter Agent-CLI statt Mock: in
+`demo-run\loop\loop.config.json` das Feld `"agent"` auf `claude-code` (oder
+`codex`, `cursor`, …) stellen.

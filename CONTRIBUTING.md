@@ -9,6 +9,7 @@ Thanks for considering a contribution! This project is deliberately small and de
 - **Fail-closed is non-negotiable.** Missing verdicts, crashing gates, hung CLIs and unset task statuses must always count as failures, never as passes.
 - **The switch is sacred.** Every component must check `loop/state/loop.enabled` before doing anything. OFF (file missing) must always mean: zero interference.
 - **Conservative installer.** Never overwrite user files; append with markers, back up before merging, abort instead of guessing.
+- **German texts use real umlauts.** Prompts, runner messages, comments and docs in German use ä, ö, ü, ß — never ae/oe/ue/ss. Identifiers (variables, functions, CSS classes, JSON keys) may stay ASCII; `.cmd` files stay ASCII-only (see the encoding rules) and avoid words that need umlauts.
 
 ## Dev Setup
 
@@ -37,9 +38,19 @@ Required outcome (exit code 0, 6 iterations):
 | T-002 | gate FAIL on attempt 1 → feedback written → verified on attempt 2 |
 | T-003 | verifier FAIL ×3 → `[status: escalated]` + entry in `loop/state/escalations.md` |
 
-Also verify the off-path: without the flag file, `run-loop.ps1` must exit `3` and `loop/stop-gate.sh` must exit `0` (pipe something into it, e.g. `echo '{}' | bash demo-run/loop/stop-gate.sh`). For fail-closed changes, run with `$env:MOCK_NO_VERDICT = "1"` — every task must then fail at the verifier stage. Note: the mock agent is a PowerShell script, so the demo needs Windows or `pwsh`.
+Also verify the off-path: without the flag file, `run-loop.ps1` must exit `3` and `loop/stop-gate.sh` must exit `0` (pipe something into it, e.g. `echo '{}' | bash demo-run/loop/stop-gate.sh`). For fail-closed changes, rebuild the demo and switch it on again first (a finished demo has no open task left): `.\demo\setup-demo.ps1 -Force`, `.\demo-run\loop\loop-on.cmd`, then run with `$env:MOCK_NO_VERDICT = "1"` — all three tasks must escalate (9 iterations; T-002 fails its first attempt at the gates, every other attempt at the verifier stage). Remove the variable afterwards (`Remove-Item Env:MOCK_NO_VERDICT`). Note: the demo is Windows-only — the setup and the PowerShell runner call `cmd.exe`, and the `mock` preset starts Windows PowerShell. From Git Bash, the same demo also runs with the Bash runner: `bash demo-run/loop/run-loop.sh --project-dir demo-run`.
 
-After a demo run, also verify the overview page: `.\demoerify-report.ps1 -ProjectDir .\demo-run -NachVollemLauf` (exit 0 = all checks passed). Without `-NachVollemLauf` two of the five spec criteria are skipped while still reporting exit 0, so pass the switch whenever a full run has just finished. To prove that both generators emit structurally identical JSON — the critical parity point, because escaping differs between PowerShell and Bash — run `bash demo/verify-parity.sh ./demo-run`.
+After a demo run, also verify the overview page:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\verify-report.ps1 -ProjectDir .\demo-run -NachVollemLauf
+```
+
+Exit 0 = all checks passed — on the data level and, with headless Edge or Chrome, on the page as rendered. Without `-NachVollemLauf` the end-state checks are skipped while still reporting exit 0, so pass the switch whenever a full run has just finished. If you touched `report.ps1`, `report.sh` or `report-template.html`, prove that both generators emit identical data for hostile input — the critical parity point, because escaping differs between PowerShell and Bash:
+
+```bash
+bash demo/verify-parity.sh ./demo-run    # from Git Bash; needs python on the PATH, works on a copy
+```
 
 ## Windows Encoding Rules (learned the hard way)
 
@@ -48,15 +59,16 @@ These are enforced conventions, not suggestions — see [tasks/lessons.md](tasks
 1. `.ps1` files: **UTF-8 with BOM** (PowerShell 5.1 parses BOM-less files as ANSI; non-ASCII text breaks strings).
 2. Markdown / JSON / `.cmd`: **UTF-8 without BOM**. Keep `.cmd` content ASCII-only (cmd.exe mis-parses UTF-8 batch files).
 3. In scripts, never use `Get-Content`/`Out-File` without explicit encoding — use `[System.IO.File]` APIs.
-4. Wrap git calls in `cmd /c "git … 2>&1"` inside PowerShell scripts running under `$ErrorActionPreference = "Stop"` (stderr warnings otherwise become terminating errors).
-5. Call gates/hooks as **subprocesses** (`powershell -File`), never in-process via `&` — their `exit` would kill the caller.
-6. Line endings are governed by [.gitattributes](.gitattributes) (`.sh` = LF, `.ps1`/`.cmd` = CRLF).
+4. Never let native stderr hit a pipeline under `$ErrorActionPreference = "Stop"` — PS 5.1 turns harmless warnings (git's CRLF notices) into terminating errors. The runner and `report.ps1` start git via `System.Diagnostics.ProcessStartInfo` with stdout and stderr read separately (UTF-8, no `cmd /c` parsing of `%`, `^`, `&`, `|`).
+5. Resolve paths yourself: `Test-Path`/`Resolve-Path` treat `[` `]` as wildcards and `[System.IO.File]` resolves relative paths against the process directory, not `$PWD` — use `[System.IO.File]`/`[System.IO.Directory]` with absolute paths.
+6. Call gates/hooks as **subprocesses** (`powershell -File`), never in-process via `&` — their `exit` would kill the caller.
+7. Line endings are governed by [.gitattributes](.gitattributes) (`.sh` = LF, `.ps1`/`.cmd` = CRLF).
 
 Quick syntax check for PowerShell changes:
 
 ```powershell
 $t = $e = $null
-[System.Management.Automation.Language.Parser]::ParseFile("path\to\file.ps1", [ref]$t, [ref]$e)
+[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "path\to\file.ps1").Path, [ref]$t, [ref]$e)
 $e.Count   # must be 0
 ```
 
