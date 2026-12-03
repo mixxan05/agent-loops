@@ -19,7 +19,7 @@ Wer mehrere Coding-Agenten parallel betreibt, wird selbst zum Engpass: Jeder Out
 | Fehler landen sofort bei dir | Fehler erzeugen präzises Feedback und automatische neue Versuche (max. 3 Versuche pro Task) |
 | Deine Aufmerksamkeit skaliert linear mit | Du prüfst nur noch **Eskalationen, Commits und die Loop-Definition** |
 
-Grundprinzip: **Loop-Logik in Skripten (deterministisch), Intelligenz in Prompts, Zustand in Git und Markdown.** Kein Daemon, keine Datenbank, kein Dashboard — das ganze System ist in zehn Minuten lesbar.
+Grundprinzip: **Loop-Logik in Skripten (deterministisch), Intelligenz in Prompts, Zustand in Git und Markdown.** Kein Daemon, keine Datenbank, kein erforderliches Dashboard — das ganze System ist in zehn Minuten lesbar. Das optionale Windows Control Center ist nur ein Cockpit über denselben Dateien.
 
 ## Wie eine Iteration abläuft
 
@@ -193,6 +193,18 @@ Kein Server, kein Port, keine Abhängigkeiten: Die Daten stecken *in* der Datei,
 Die Seite ist reine Anzeige. Sie schreibt nichts — das Formular „Neue Task formulieren" erzeugt einen fertigen Markdown-Block für die Zwischenablage, den du selbst in `loop/tasks/todo.md` einfügst; es schlägt die nächste freie ID vor (auch aus `todo.md` schon aufgeräumte Tasks zählen mit) und warnt vor falsch geformten oder schon vergebenen IDs. Damit bleibt der Runner alleiniger Besitzer des Zustands.
 
 Eskalationen stehen ganz oben — jede Karte nennt Zeitpunkt, Ursache und den Commit-Bereich der nicht verifizierten Reste —, und der Block entfällt vollständig, wenn nichts eskaliert ist: Eine Seite ohne ihn bedeutet, dass es für dich nichts zu tun gibt. Darüber warnt die Seite vor dem, was sonst unbemerkt bliebe: Platzhalter-Gates, Kopfzeilen, die der Runner nicht lesen kann (und still übergehen würde), und ein Lauf, der als aktiv gilt, sich aber länger als das Agent-Timeout nicht gemeldet hat.
+
+## Windows Control Center
+
+Das Toolkit enthält ein optionales natives Windows-Cockpit unter `ui/windows/AgentLoopControlCenter.ps1` — eine WPF-Anwendung ohne externe Abhängigkeiten für PowerShell 5.1+ mit eigenem Dark-Design und Vektor-Icons. Start per `ui/windows/Start-AgentLoopControlCenter.cmd` oder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopControlCenter.ps1 -ProjectDir C:\pfad\zum\projekt
+```
+
+Es installiert Agent Loop in ein ausgewähltes Git-Projekt, schaltet den Loop ein/aus, startet und stoppt `run-loop.ps1`, führt die Gates aus, erzeugt und öffnet `report.html`, zeigt Backlog, Verifier und Eskalationen nahezu live und öffnet `loop.config.json` zur Bearbeitung. Der Autopilot führt eine kleine lokale Zustandshistorie in `loop/state/control-center-health.json`, lernt daraus wiederkehrende Befunde, priorisiert Empfehlungen und repariert nur nicht-destruktive Infrastruktur. Er verändert bewusst **keine** Gates, Prompts, Tasks oder Projektquellen — das bleiben explizite menschliche oder agentische Entscheidungen.
+
+Das Control Center ist optional. Das dateibasierte Protokoll bleibt die Wahrheitsquelle; Runner, HTML-Übersicht und manuelle Bedienung funktionieren ohne es unverändert weiter.
 
 ## Native Claude-Code-Integration
 

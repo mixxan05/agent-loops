@@ -24,6 +24,7 @@ Works natively with **Claude Code** and generically with **any agent CLI** (Open
 - [Configuration Reference](#configuration-reference)
 - [File Layout](#file-layout)
 - [The Overview Page](#the-overview-page)
+- [Windows Control Center](#windows-control-center)
 - [Claude Code Native Integration](#claude-code-native-integration)
 - [Writing Good Tasks and Gates](#writing-good-tasks-and-gates)
 - [Language Note](#language-note)
@@ -45,7 +46,7 @@ If you run several coding agents in parallel, **you** become the bottleneck: eve
 | Failures land on your desk immediately | Failures produce precise feedback and automatic retries (up to 3 attempts per task) |
 | Your attention scales linearly with agents | You only review **escalations, commits, and the loop definition itself** |
 
-The core principle: **loop logic lives in scripts (deterministic), intelligence lives in prompts, state lives in Git and Markdown files.** No daemon, no database, no dashboard — you can read the entire system in ten minutes.
+The core principle: **loop logic lives in scripts (deterministic), intelligence lives in prompts, state lives in Git and Markdown files.** No daemon, no database, no required dashboard — you can read the entire system in ten minutes. The optional Windows Control Center is only a cockpit on top of the same files.
 
 ## How It Works
 
@@ -251,6 +252,18 @@ No server, no port, no dependencies: the data lives *inside* the file, so `file:
 The page is read-only. It writes nothing — the "formulate a new task" form produces a ready-made Markdown block for your clipboard that you paste into `loop/tasks/todo.md` yourself; it suggests the next free ID (also counting tasks already archived from `todo.md`) and warns about malformed or reused IDs. That keeps the runner the sole owner of the state.
 
 Escalations sit at the top — each card shows when and why it escalated and the commit range of the unverified leftovers — and the block disappears entirely when nothing is escalated: a page without it means there is nothing for you to do. Above it, the page warns about what would otherwise go unnoticed: placeholder gates, task headers the runner cannot read (and would silently skip), and a run that claims to be active but has not updated for longer than the agent timeout.
+
+## Windows Control Center
+
+The toolkit ships an optional native Windows cockpit at `ui/windows/AgentLoopControlCenter.ps1` — a dependency-free WPF application for PowerShell 5.1+ with a custom dark visual design and vector icons. Start it with `ui/windows/Start-AgentLoopControlCenter.cmd` or:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopControlCenter.ps1 -ProjectDir C:\path\to\project
+```
+
+It can install Agent Loop into a selected Git project, turns the loop on/off, starts and stops `run-loop.ps1`, runs the gates, regenerates and opens `report.html`, surfaces backlog/verifier/escalation state in near real time, and opens `loop.config.json` for editing. Its autopilot keeps a small local health history in `loop/state/control-center-health.json`, learns which findings recur, prioritizes those recommendations, and applies only non-destructive repairs such as recreating missing state infrastructure. It deliberately does **not** rewrite gates, prompts, tasks or source code — those remain explicit human or agent decisions.
+
+The Control Center is optional. The file-based protocol remains the source of truth, so the runner, the HTML overview and manual operation keep working without it.
 
 ## Claude Code Native Integration
 
