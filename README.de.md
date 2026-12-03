@@ -196,7 +196,7 @@ Eskalationen stehen ganz oben — jede Karte nennt Zeitpunkt, Ursache und den Co
 
 ## Windows Control Center
 
-Das Toolkit enthält ein optionales natives Windows-Cockpit unter `ui/windows/AgentLoopControlCenter.ps1` — eine WPF-Anwendung ohne externe Abhängigkeiten für PowerShell 5.1+ mit streng monochromem Schwarz-Weiß-Control-Studio-CI mit umschaltbarem Hell- und Dunkelmodus, eigenem Spiral-Loop-Markenzeichen und individuell gezeichneten Strich-Icons. Start per `ui/windows/Start-AgentLoopControlCenter.cmd` oder:
+Das Toolkit enthält ein optionales natives Windows-Cockpit unter `ui/windows/AgentLoopControlCenter.ps1` — eine WPF-Anwendung ohne externe Abhängigkeiten für PowerShell 5.1+ mit streng monochromem Schwarz-Weiß-Control-Studio-CI mit umschaltbarem Hell- und Dunkelmodus, eigenem hexagonalem Loop-Core-Markenzeichen und individuell gezeichneten Strich-Icons. Start per `ui/windows/Start-AgentLoopControlCenter.cmd` oder:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopControlCenter.ps1 -ProjectDir C:\pfad\zum\projekt
