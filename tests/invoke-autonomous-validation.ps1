@@ -25,6 +25,11 @@ Invoke-Check "Windows-Control-Center-Selbsttest" {
     if ($LASTEXITCODE -ne 0 -or "$out" -notmatch "OK: Control Center") { throw "Selbsttest fehlgeschlagen: $out" }
 }
 
+Invoke-Check "Windows-Control-Center-Dunkelmodus" {
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "ui\windows\AgentLoopControlCenter.ps1") -SelfTest -Theme dark 2>&1
+    if ($LASTEXITCODE -ne 0 -or "$out" -notmatch "OK: Control Center") { throw "Dunkelmodus-Selbsttest fehlgeschlagen: $out" }
+}
+
 Invoke-Check "Windows-Launcher vorhanden" {
     $launcher = Join-Path $Root "ui\windows\Start-AgentLoopControlCenter.cmd"
     if (-not [System.IO.File]::Exists($launcher)) { throw "Launcher fehlt" }

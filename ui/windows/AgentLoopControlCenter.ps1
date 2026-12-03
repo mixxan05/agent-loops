@@ -9,6 +9,7 @@
 # =====================================================================
 param(
     [string]$ProjectDir = "",
+    [string]$Theme = "",
     [switch]$SelfTest
 )
 
@@ -233,9 +234,9 @@ function Repair-SafeLoopState($Snapshot) {
 $ControlCenterXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Agent Loop Control Center" Width="1320" Height="850" MinWidth="1120" MinHeight="740"
-        WindowStartupLocation="CenterScreen" Background="#F4F2ED" Foreground="#1C1C1E" FontFamily="Segoe UI" FontSize="14">
+        WindowStartupLocation="CenterScreen" Background="#FFFFFF" Foreground="#1C1C1C" FontFamily="Segoe UI" FontSize="14">
   <Window.Resources>
-    <SolidColorBrush x:Key="InkBrush" Color="#1C1C1E"/><SolidColorBrush x:Key="MutedBrush" Color="#737378"/><SolidColorBrush x:Key="CardBrush" Color="#FFFEFA"/><SolidColorBrush x:Key="StrokeBrush" Color="#DCD7CE"/><SolidColorBrush x:Key="BlueBrush" Color="#0057FF"/><SolidColorBrush x:Key="GreenBrush" Color="#2F9E50"/><SolidColorBrush x:Key="OrangeBrush" Color="#C47B00"/><SolidColorBrush x:Key="RedBrush" Color="#D64B43"/><SolidColorBrush x:Key="PurpleBrush" Color="#BF5AF2"/>
+    <SolidColorBrush x:Key="InkBrush" Color="#1C1C1C"/><SolidColorBrush x:Key="MutedBrush" Color="#737373"/><SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/><SolidColorBrush x:Key="StrokeBrush" Color="#D0D0D0"/><SolidColorBrush x:Key="BlueBrush" Color="#000000"/><SolidColorBrush x:Key="GreenBrush" Color="#000000"/><SolidColorBrush x:Key="OrangeBrush" Color="#666666"/><SolidColorBrush x:Key="RedBrush" Color="#000000"/><SolidColorBrush x:Key="PurpleBrush" Color="#000000"/>
     <!-- Eigenes Markenzeichen: zwei verschlungene Loop-Knoten, bewusst kein Standard-Icon. -->
     <StreamGeometry x:Key="IconBrandLoop">M17 3.5H8.5A5 5 0 0 0 3.5 8.5v7A5 5 0 0 0 8.5 20.5h7a5 5 0 0 0 5-5V11a3.5 3.5 0 0 0-3.5-3.5h-6a2.5 2.5 0 0 0-2.5 2.5v3a2.5 2.5 0 0 0 2.5 2.5h3A2.5 2.5 0 0 0 16.5 13v-1.5</StreamGeometry>
     <StreamGeometry x:Key="IconPower">M12 4v7M7.5 7a6 6 0 1 0 9 0</StreamGeometry>
@@ -247,43 +248,65 @@ $ControlCenterXaml = @'
     <StreamGeometry x:Key="IconTune">M4 8h16M8 5v6M4 16h16M16 13v6</StreamGeometry>
     <StreamGeometry x:Key="IconTerminal">M5 5h14v14H5Z M8 9l3 3-3 3M13 15h4</StreamGeometry>
     <StreamGeometry x:Key="IconInstall">M12 4v10M8 10l4 4 4-4M5 18h14</StreamGeometry>
+    <StreamGeometry x:Key="IconTheme">M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 2v12a6 6 0 0 1 0-12Z</StreamGeometry>
     <StreamGeometry x:Key="IconSpark">M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z</StreamGeometry>
-    <Style x:Key="CardStyle" TargetType="Border"><Setter Property="Background" Value="{StaticResource CardBrush}"/><Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="20"/><Setter Property="Margin" Value="8"/><Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#7A7A80" Opacity="0.07" BlurRadius="14" ShadowDepth="1"/></Setter.Value></Setter></Style>
+    <Style x:Key="CardStyle" TargetType="Border"><Setter Property="Background" Value="{StaticResource CardBrush}"/><Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="20"/><Setter Property="Margin" Value="8"/><Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#7A7A7A" Opacity="0.07" BlurRadius="14" ShadowDepth="1"/></Setter.Value></Setter></Style>
     <Style x:Key="IconTileStyle" TargetType="Border"><Setter Property="Width" Value="28"/><Setter Property="Height" Value="28"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Margin" Value="0 0 11 0"/></Style>
-    <Style x:Key="NavButtonStyle" TargetType="Button"><Setter Property="Height" Value="58"/><Setter Property="Margin" Value="0 3"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="Transparent" CornerRadius="10" Padding="4 0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="#26262B"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="#333338"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style x:Key="PrimaryNavButtonStyle" TargetType="Button" BasedOn="{StaticResource NavButtonStyle}"><Setter Property="Foreground" Value="White"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" CornerRadius="10" Padding="11 0"><Border.Background><LinearGradientBrush StartPoint="0 0" EndPoint="1 1"><GradientStop Color="#0057FF" Offset="0"/><GradientStop Color="#0048C9" Offset="1"/></LinearGradientBrush></Border.Background><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Opacity" Value="0.88"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Opacity" Value="0.74"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style x:Key="PillButtonStyle" TargetType="Button"><Setter Property="Height" Value="42"/><Setter Property="MinWidth" Value="106"/><Setter Property="Margin" Value="8 0 0 0"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="#FFFEFA" BorderBrush="#CFC9BE" BorderThickness="1" CornerRadius="10" Padding="13 0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="#26262B"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style x:Key="InputTextBoxStyle" TargetType="TextBox"><Setter Property="Height" Value="44"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="CaretBrush" Value="{StaticResource BlueBrush}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="border" Background="#FFFEFA" BorderBrush="#CFC9BE" BorderThickness="1" CornerRadius="10" Padding="14 0"><ScrollViewer x:Name="PART_ContentHost"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="border" Property="BorderBrush" Value="{StaticResource BlueBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style x:Key="SwitchCheckBoxStyle" TargetType="CheckBox"><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="track" Width="46" Height="28" CornerRadius="14" Background="#D1D1D6"><Ellipse x:Name="thumb" Width="24" Height="24" Fill="White" HorizontalAlignment="Left" Margin="2 0" VerticalAlignment="Center"><Ellipse.Effect><DropShadowEffect Color="#000000" Opacity="0.18" BlurRadius="5" ShadowDepth="1"/></Ellipse.Effect></Ellipse></Border><ContentPresenter Margin="10 0 0 0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="{StaticResource GreenBrush}"/><Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="NavButtonStyle" TargetType="Button"><Setter Property="Height" Value="58"/><Setter Property="Margin" Value="0 3"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="Transparent" CornerRadius="10" Padding="4 0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="#262626"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Background" Value="#333333"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="PrimaryNavButtonStyle" TargetType="Button" BasedOn="{StaticResource NavButtonStyle}"><Setter Property="Foreground" Value="White"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" CornerRadius="10" Padding="11 0"><Border.Background><LinearGradientBrush StartPoint="0 0" EndPoint="1 1"><GradientStop Color="#000000" Offset="0"/><GradientStop Color="#222222" Offset="1"/></LinearGradientBrush></Border.Background><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Opacity" Value="0.88"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="border" Property="Opacity" Value="0.74"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="PillButtonStyle" TargetType="Button"><Setter Property="Height" Value="42"/><Setter Property="MinWidth" Value="106"/><Setter Property="Margin" Value="8 0 0 0"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="border" Background="#FFFFFF" BorderBrush="#D0D0D0" BorderThickness="1" CornerRadius="10" Padding="13 0"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="border" Property="Background" Value="#262626"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="InputTextBoxStyle" TargetType="TextBox"><Setter Property="Height" Value="44"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="CaretBrush" Value="{StaticResource BlueBrush}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="border" Background="#FFFFFF" BorderBrush="#D0D0D0" BorderThickness="1" CornerRadius="10" Padding="14 0"><ScrollViewer x:Name="PART_ContentHost"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="border" Property="BorderBrush" Value="{StaticResource BlueBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="SwitchCheckBoxStyle" TargetType="CheckBox"><Setter Property="Foreground" Value="{StaticResource InkBrush}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal"><Border x:Name="track" Width="46" Height="28" CornerRadius="14" Background="#D1D1D1"><Ellipse x:Name="thumb" Width="24" Height="24" Fill="White" HorizontalAlignment="Left" Margin="2 0" VerticalAlignment="Center"><Ellipse.Effect><DropShadowEffect Color="#000000" Opacity="0.18" BlurRadius="5" ShadowDepth="1"/></Ellipse.Effect></Ellipse></Border><ContentPresenter Margin="10 0 0 0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="{StaticResource GreenBrush}"/><Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   </Window.Resources>
   <Grid Margin="14"><Grid.ColumnDefinitions><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Grid.Column="0" Background="#17171A" BorderBrush="#2B2B30" BorderThickness="1" CornerRadius="22" Margin="0 0 10 0"><Border.Effect><DropShadowEffect Color="#7A7A80" Opacity="0.16" BlurRadius="20" ShadowDepth="2"/></Border.Effect><Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <StackPanel Grid.Row="0" Margin="0 2 0 24"><Border Width="48" Height="48" CornerRadius="15" HorizontalAlignment="Center"><Border.Background><LinearGradientBrush StartPoint="0 0" EndPoint="1 1"><GradientStop Color="#0057FF" Offset="0"/><GradientStop Color="#0048C9" Offset="1"/></LinearGradientBrush></Border.Background><Path Data="{StaticResource IconBrandLoop}" Stroke="White" StrokeThickness="2.7" Width="30" Height="30" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Agent Loop" FontSize="13" FontWeight="Bold" Foreground="#F5F5F7" HorizontalAlignment="Center" Margin="0 8 0 0"/><TextBlock Text="STUDIO" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center"/></StackPanel>
-      <StackPanel Grid.Row="1"><TextBlock Text="STEUERUNG" FontSize="8" FontWeight="SemiBold" Foreground="#8E8E93" HorizontalAlignment="Center" Margin="0 0 0 8"/>
-        <Button x:Name="ToggleLoopButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconPower}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock x:Name="ToggleLoopText" Text="Loop" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
-        <Button x:Name="RunButton" Style="{StaticResource PrimaryNavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconPlay}" Stroke="White" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Start" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="White"/></StackPanel></Button>
-        <Button x:Name="StopButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconStop}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Stop" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
-        <Button x:Name="GatesButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconShield}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Gates" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
-        <Button x:Name="ReportButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconReport}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Report" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
-        <Button x:Name="OptimizeButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconSpark}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Optim." HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
-        <Button x:Name="InstallButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202024" Margin="0 0 5 0"><Path Data="{StaticResource IconInstall}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Install" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8ED"/></StackPanel></Button>
+    <Border Grid.Column="0" Background="#171717" BorderBrush="#2B2B2B" BorderThickness="1" CornerRadius="22" Margin="0 0 10 0"><Border.Effect><DropShadowEffect Color="#7A7A7A" Opacity="0.16" BlurRadius="20" ShadowDepth="2"/></Border.Effect><Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel Grid.Row="0" Margin="0 2 0 24"><Border Width="48" Height="48" CornerRadius="15" HorizontalAlignment="Center"><Border.Background><LinearGradientBrush StartPoint="0 0" EndPoint="1 1"><GradientStop Color="#000000" Offset="0"/><GradientStop Color="#222222" Offset="1"/></LinearGradientBrush></Border.Background><Path Data="{StaticResource IconBrandLoop}" Stroke="White" StrokeThickness="2.7" Width="30" Height="30" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Agent Loop" FontSize="13" FontWeight="Bold" Foreground="#F5F5F5" HorizontalAlignment="Center" Margin="0 8 0 0"/><TextBlock Text="STUDIO" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center"/></StackPanel>
+      <StackPanel Grid.Row="1"><TextBlock Text="STEUERUNG" FontSize="8" FontWeight="SemiBold" Foreground="#8E8E8E" HorizontalAlignment="Center" Margin="0 0 0 8"/>
+        <Button x:Name="ToggleLoopButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconPower}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock x:Name="ToggleLoopText" Text="Loop" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="RunButton" Style="{StaticResource PrimaryNavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconPlay}" Stroke="White" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Start" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="White"/></StackPanel></Button>
+        <Button x:Name="StopButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconStop}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Stop" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="GatesButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconShield}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Gates" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="ReportButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconReport}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Report" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="OptimizeButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconSpark}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Optim." HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="InstallButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconInstall}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Install" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
+        <Button x:Name="ThemeButton" Style="{StaticResource NavButtonStyle}"><StackPanel Orientation="Vertical" HorizontalAlignment="Center"><Border Style="{StaticResource IconTileStyle}" Background="#202020" Margin="0 0 5 0"><Path Data="{StaticResource IconTheme}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock x:Name="ThemeText" Text="Dunkel" HorizontalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="#E8E8E8"/></StackPanel></Button>
       </StackPanel><StackPanel Grid.Row="2"/>
-      <Border Grid.Row="3" Background="#222226" CornerRadius="14" Padding="8"><StackPanel><CheckBox x:Name="AutoOptimizeCheckBox" Content="" IsChecked="True" Style="{StaticResource SwitchCheckBoxStyle}" FontWeight="SemiBold" Foreground="#E8E8ED" HorizontalAlignment="Center"/><TextBlock Text="Autopilot · sichere Reparaturen" TextWrapping="Wrap" TextAlignment="Center" Foreground="#A7A7AD" FontSize="9" Margin="0 5 0 0"/></StackPanel></Border>
+      <Border Grid.Row="3" Background="#222222" CornerRadius="14" Padding="8"><StackPanel><CheckBox x:Name="AutoOptimizeCheckBox" Content="" IsChecked="True" Style="{StaticResource SwitchCheckBoxStyle}" FontWeight="SemiBold" Foreground="#E8E8E8" HorizontalAlignment="Center"/><TextBlock Text="Autopilot · sichere Reparaturen" TextWrapping="Wrap" TextAlignment="Center" Foreground="#A7A7A7" FontSize="9" Margin="0 5 0 0"/></StackPanel></Border>
     </Grid></Border>
     <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid Margin="0 0 4 0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Border Grid.Row="0" Style="{StaticResource CardStyle}" Padding="24"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Path Data="{StaticResource IconBrandLoop}" Stroke="{StaticResource BlueBrush}" StrokeThickness="7" Opacity="0.055" Width="190" Height="130" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0 0 95 0"/><StackPanel><TextBlock Text="AGENT LOOP CONTROL STUDIO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource BlueBrush}"/><TextBlock Text="Loop Operations" FontSize="27" FontWeight="Bold" Margin="0 4 0 5"/><TextBlock Text="Datei-Protokoll, Gates und Verifier in einer reduzierten Operations-Ansicht." Foreground="{StaticResource MutedBrush}" FontSize="15" TextWrapping="Wrap"/></StackPanel><Border Grid.Column="1" VerticalAlignment="Center" Background="#FFFEFA" CornerRadius="14" Padding="14 10" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Margin="20 0 0 0"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="13" Height="13" Fill="#8E8E93" VerticalAlignment="Center"/><TextBlock Text="live" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="8 0 0 0" VerticalAlignment="Center"/></StackPanel></Border></Grid></Border>
-      <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="ProjectPathTextBox" Style="{StaticResource InputTextBoxStyle}"/><Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconFolder}" Stroke="#D9D9DE" StrokeThickness="1.8" Width="16" Height="17" Margin="0 0 8 0"/><TextBlock Text="Projekt"/></StackPanel></Button><Button x:Name="OpenConfigButton" Grid.Column="2" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconTune}" Stroke="#6E6E73" StrokeThickness="1.8" Width="17" Height="17" Margin="0 0 8 0"/><TextBlock Text="Config"/></StackPanel></Button><Button x:Name="OpenReportButton" Grid.Column="3" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconReport}" Stroke="#0A84FF" StrokeThickness="1.8" Width="17" Height="17" Margin="0 0 8 0"/><TextBlock Text="Report"/></StackPanel></Button></Grid></Border>
-      <Grid Grid.Row="2" Margin="-8 0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Border Grid.Column="0" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Status" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="StatusText" Text="Unbekannt" FontSize="24" FontWeight="Bold" Margin="0 5 0 0"/><TextBlock x:Name="RunnerStateText" Text="kein Lauf aktiv" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="1" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Backlog" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="OpenCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BlueBrush}" Margin="0 5 0 0"/><TextBlock Text="offene Tasks" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="2" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Verifiziert" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="DoneCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="#30A64A" Margin="0 5 0 0"/><TextBlock Text="nach Gates + Verifier" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="3" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Eskalationen" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="EscalationCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource RedBrush}" Margin="0 5 0 0"/><TextBlock Text="menschliche Entscheidung" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border></Grid>
-      <Grid Grid.Row="3" Margin="-8 0"><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions><Border Grid.Column="0" Style="{StaticResource CardStyle}" MinHeight="258"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Task-Orchestrierung" FontSize="19" FontWeight="Bold"/><TextBlock x:Name="AgentText" Text="Agent: —" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/></Grid><TextBlock x:Name="CurrentTaskText" Text="Aktuell: —" Foreground="{StaticResource BlueBrush}" Margin="0 8 0 11" TextWrapping="Wrap" FontWeight="SemiBold"/><StackPanel x:Name="TasksPanel"/></StackPanel></Border><Border Grid.Column="1" Style="{StaticResource CardStyle}" MinHeight="258"><StackPanel><TextBlock Text="Autonome Optimierung" FontSize="19" FontWeight="Bold"/><TextBlock Text="Heuristiken aus Gates, Verifier, Git-Zustand und Lessons" Foreground="{StaticResource MutedBrush}" Margin="0 4 0 11"/><StackPanel x:Name="RecommendationsPanel"/><Separator Background="#ECECF0" Margin="0 13"/><TextBlock Text="Eskalationen" FontSize="16" FontWeight="Bold"/><StackPanel x:Name="EscalationsPanel" Margin="0 7 0 0"/></StackPanel></Border></Grid>
-      <Border Grid.Row="4" Style="{StaticResource CardStyle}" MinHeight="218" Background="#17171A" BorderThickness="0"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconTerminal}" Stroke="#30D158" StrokeThickness="1.8" Width="20" Height="20" Margin="0 0 9 0"/><TextBlock Text="Live Operations" FontSize="18" FontWeight="Bold" Foreground="#F5F5F7" VerticalAlignment="Center"/></StackPanel><TextBlock x:Name="LastRefreshText" Text="" Foreground="#8E8E93" HorizontalAlignment="Right"/></Grid><TextBox x:Name="LogTextBox" Grid.Row="1" Margin="0 13 0 0" Background="#101013" BorderBrush="#333338" Foreground="#D7FFD9" FontFamily="Consolas" FontSize="12" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AcceptsReturn="True" Padding="10"/></Grid></Border>
+      <Border Grid.Row="0" Style="{StaticResource CardStyle}" Padding="24"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Path Data="{StaticResource IconBrandLoop}" Stroke="{StaticResource BlueBrush}" StrokeThickness="7" Opacity="0.055" Width="190" Height="130" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0 0 95 0"/><StackPanel><TextBlock Text="AGENT LOOP CONTROL STUDIO" FontSize="11" FontWeight="Bold" Foreground="{StaticResource BlueBrush}"/><TextBlock Text="Loop Operations" FontSize="27" FontWeight="Bold" Margin="0 4 0 5"/><TextBlock Text="Datei-Protokoll, Gates und Verifier in einer reduzierten Operations-Ansicht." Foreground="{StaticResource MutedBrush}" FontSize="15" TextWrapping="Wrap"/></StackPanel><Border Grid.Column="1" VerticalAlignment="Center" Background="#FFFFFF" CornerRadius="14" Padding="14 10" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" Margin="20 0 0 0"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="13" Height="13" Fill="#8E8E8E" VerticalAlignment="Center"/><TextBlock Text="live" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="8 0 0 0" VerticalAlignment="Center"/></StackPanel></Border></Grid></Border>
+      <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="ProjectPathTextBox" Style="{StaticResource InputTextBoxStyle}"/><Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconFolder}" Stroke="#D9D9D9" StrokeThickness="1.8" Width="16" Height="17" Margin="0 0 8 0"/><TextBlock Text="Projekt"/></StackPanel></Button><Button x:Name="OpenConfigButton" Grid.Column="2" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconTune}" Stroke="#6E6E6E" StrokeThickness="1.8" Width="17" Height="17" Margin="0 0 8 0"/><TextBlock Text="Config"/></StackPanel></Button><Button x:Name="OpenReportButton" Grid.Column="3" Style="{StaticResource PillButtonStyle}"><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconReport}" Stroke="#000000" StrokeThickness="1.8" Width="17" Height="17" Margin="0 0 8 0"/><TextBlock Text="Report"/></StackPanel></Button></Grid></Border>
+      <Grid Grid.Row="2" Margin="-8 0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Border Grid.Column="0" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Status" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="StatusText" Text="Unbekannt" FontSize="24" FontWeight="Bold" Margin="0 5 0 0"/><TextBlock x:Name="RunnerStateText" Text="kein Lauf aktiv" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="1" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Backlog" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="OpenCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource BlueBrush}" Margin="0 5 0 0"/><TextBlock Text="offene Tasks" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="2" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Verifiziert" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="DoneCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="#000000" Margin="0 5 0 0"/><TextBlock Text="nach Gates + Verifier" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border><Border Grid.Column="3" Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Eskalationen" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="EscalationCountText" Text="0" FontSize="24" FontWeight="Bold" Foreground="{StaticResource RedBrush}" Margin="0 5 0 0"/><TextBlock Text="menschliche Entscheidung" Foreground="{StaticResource MutedBrush}"/></StackPanel></Border></Grid>
+      <Grid Grid.Row="3" Margin="-8 0"><Grid.ColumnDefinitions><ColumnDefinition Width="1.25*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions><Border Grid.Column="0" Style="{StaticResource CardStyle}" MinHeight="258"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Task-Orchestrierung" FontSize="19" FontWeight="Bold"/><TextBlock x:Name="AgentText" Text="Agent: —" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/></Grid><TextBlock x:Name="CurrentTaskText" Text="Aktuell: —" Foreground="{StaticResource BlueBrush}" Margin="0 8 0 11" TextWrapping="Wrap" FontWeight="SemiBold"/><StackPanel x:Name="TasksPanel"/></StackPanel></Border><Border Grid.Column="1" Style="{StaticResource CardStyle}" MinHeight="258"><StackPanel><TextBlock Text="Autonome Optimierung" FontSize="19" FontWeight="Bold"/><TextBlock Text="Heuristiken aus Gates, Verifier, Git-Zustand und Lessons" Foreground="{StaticResource MutedBrush}" Margin="0 4 0 11"/><StackPanel x:Name="RecommendationsPanel"/><Separator Background="#D0D0D0" Margin="0 13"/><TextBlock Text="Eskalationen" FontSize="16" FontWeight="Bold"/><StackPanel x:Name="EscalationsPanel" Margin="0 7 0 0"/></StackPanel></Border></Grid>
+      <Border Grid.Row="4" Style="{StaticResource CardStyle}" MinHeight="218" Background="#171717" BorderThickness="0"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel Orientation="Horizontal"><Path Data="{StaticResource IconTerminal}" Stroke="#000000" StrokeThickness="1.8" Width="20" Height="20" Margin="0 0 9 0"/><TextBlock Text="Live Operations" FontSize="18" FontWeight="Bold" Foreground="#F5F5F5" VerticalAlignment="Center"/></StackPanel><TextBlock x:Name="LastRefreshText" Text="" Foreground="#8E8E8E" HorizontalAlignment="Right"/></Grid><TextBox x:Name="LogTextBox" Grid.Row="1" Margin="0 13 0 0" Background="#101010" BorderBrush="#333333" Foreground="#FFFFFF" FontFamily="Consolas" FontSize="12" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AcceptsReturn="True" Padding="10"/></Grid></Border>
     </Grid></ScrollViewer>
   </Grid>
 </Window>
 '@
 
+$script:ThemePath = Join-Path $env:TEMP "agent-loop-control-center-theme.txt"
+if ([string]::IsNullOrWhiteSpace($Theme) -and [System.IO.File]::Exists($script:ThemePath)) { $Theme = (Read-Utf8File $script:ThemePath).Trim() }
+$script:Theme = if ($Theme -eq "dark") { "dark" } else { "light" }
+
+function Get-ControlCenterThemeXaml([string]$BaseXaml, [string]$Mode) {
+    if ($Mode -ne "dark") { return $BaseXaml }
+    # Die Basis-CI ist absichtlich rein grau/stumpf schwarz-weiss. Der Dunkelmodus
+    # invertiert daher jeden Grauwert exakt, statt neue Akzentfarben einzufuehren.
+    $tagged = [regex]::Replace($BaseXaml, '#[0-9A-Fa-f]{6}\b', { param($m) "@@" + $m.Value.TrimStart('#') + "@@" })
+    foreach ($m in [regex]::Matches($BaseXaml, '#([0-9A-Fa-f]{6})\b') | Select-Object -Unique) {
+        $hex = $m.Groups[1].Value
+        $r = 255 - [Convert]::ToInt32($hex.Substring(0,2),16)
+        $g = 255 - [Convert]::ToInt32($hex.Substring(2,2),16)
+        $b = 255 - [Convert]::ToInt32($hex.Substring(4,2),16)
+        $tagged = $tagged.Replace("@@" + $hex + "@@", "#" + $r.ToString("X2") + $g.ToString("X2") + $b.ToString("X2"))
+    }
+    return $tagged
+}
+$script:ThemedControlCenterXaml = Get-ControlCenterThemeXaml $ControlCenterXaml $script:Theme
+
 function Test-ControlCenterXaml {
     try {
-        $null = [System.Windows.Markup.XamlReader]::Parse($ControlCenterXaml)
+        $null = [System.Windows.Markup.XamlReader]::Parse($script:ThemedControlCenterXaml)
         return @{ Ok = $true; Error = "" }
     } catch {
         return @{ Ok = $false; Error = $_.Exception.Message }
@@ -293,8 +316,8 @@ function Test-ControlCenterXaml {
 if ($SelfTest) {
     $xamlResult = Test-ControlCenterXaml
     if (-not $xamlResult.Ok) { Write-Output "FAIL XAML: $($xamlResult.Error)"; exit 1 }
-    $probeWindow = [System.Windows.Markup.XamlReader]::Parse($ControlCenterXaml)
-    foreach ($required in @("ToggleLoopButton", "RunButton", "StopButton", "GatesButton", "ReportButton", "OptimizeButton", "InstallButton", "ProjectPathTextBox", "TasksPanel", "RecommendationsPanel", "LogTextBox")) {
+    $probeWindow = [System.Windows.Markup.XamlReader]::Parse($script:ThemedControlCenterXaml)
+    foreach ($required in @("ToggleLoopButton", "RunButton", "StopButton", "GatesButton", "ReportButton", "OptimizeButton", "InstallButton", "ThemeButton", "ProjectPathTextBox", "TasksPanel", "RecommendationsPanel", "LogTextBox")) {
         if ($null -eq $probeWindow.FindName($required)) { Write-Output "FAIL Control fehlt: $required"; exit 1 }
     }
     $sample = Join-Path $env:TEMP "agent-loop-ui-selftest.md"
@@ -306,10 +329,10 @@ if ($SelfTest) {
     exit 0
 }
 
-$script:Window = [System.Windows.Markup.XamlReader]::Parse($ControlCenterXaml)
+$script:Window = [System.Windows.Markup.XamlReader]::Parse($script:ThemedControlCenterXaml)
 $script:Controls = @{}
 foreach ($name in @(
-    "ToggleLoopButton", "ToggleLoopText", "RunButton", "StopButton", "GatesButton", "ReportButton", "OptimizeButton", "InstallButton",
+    "ToggleLoopButton", "ToggleLoopText", "RunButton", "StopButton", "GatesButton", "ReportButton", "OptimizeButton", "InstallButton", "ThemeButton", "ThemeText",
     "AutoOptimizeCheckBox", "StatusDot", "ProjectPathTextBox", "BrowseButton", "OpenConfigButton", "OpenReportButton",
     "StatusText", "RunnerStateText", "OpenCountText", "DoneCountText", "EscalationCountText", "AgentText",
     "CurrentTaskText", "TasksPanel", "RecommendationsPanel", "EscalationsPanel", "LogTextBox", "LastRefreshText"
@@ -337,9 +360,18 @@ function Write-UiError([string]$Context, $ErrorRecord) {
     } catch { }
 }
 
+function Get-ThemeColor([string]$Hex) {
+    if ($script:Theme -ne "dark") { return $Hex }
+    $h = $Hex.TrimStart('#')
+    $r = 255 - [Convert]::ToInt32($h.Substring(0,2),16)
+    $g = 255 - [Convert]::ToInt32($h.Substring(2,2),16)
+    $b = 255 - [Convert]::ToInt32($h.Substring(4,2),16)
+    return "#" + $r.ToString("X2") + $g.ToString("X2") + $b.ToString("X2")
+}
+
 function New-StatePanelText([string]$Title, [string]$Detail, [string]$Color) {
     $border = New-Object System.Windows.Controls.Border
-    $border.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#F1EEE8")
+    $border.Background = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#F5F5F5"))
     $border.BorderBrush = [System.Windows.Media.BrushConverter]::new().ConvertFromString($Color)
     $border.BorderThickness = [System.Windows.Thickness]::new(2, 0, 0, 0)
     $border.CornerRadius = [System.Windows.CornerRadius]::new(8)
@@ -348,12 +380,12 @@ function New-StatePanelText([string]$Title, [string]$Detail, [string]$Color) {
     $panel = New-Object System.Windows.Controls.StackPanel
     $titleBlock = New-Object System.Windows.Controls.TextBlock
     $titleBlock.Text = $Title
-    $titleBlock.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#1C1C1E")
+    $titleBlock.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#1C1C1C"))
     $titleBlock.FontWeight = [System.Windows.FontWeights]::SemiBold
     $titleBlock.TextWrapping = [System.Windows.TextWrapping]::Wrap
     $detailBlock = New-Object System.Windows.Controls.TextBlock
     $detailBlock.Text = $Detail
-    $detailBlock.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#737378")
+    $detailBlock.Foreground = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#737373"))
     $detailBlock.FontSize = 12
     $detailBlock.TextWrapping = [System.Windows.TextWrapping]::Wrap
     $panel.Children.Add($titleBlock) | Out-Null
@@ -433,13 +465,13 @@ function Update-Dashboard {
 
     if (-not $snapshot.Installed) {
         $script:Controls.StatusText.Text = "Nicht installiert"
-        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#8E8E93")
+        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#8E8E8E"))
     } elseif ($snapshot.Enabled) {
         $script:Controls.StatusText.Text = "Loop aktiv"
-        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#30D158")
+        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#000000"))
     } else {
         $script:Controls.StatusText.Text = "Loop aus"
-        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString("#FF9F0A")
+        $script:Controls.StatusDot.Fill = [System.Windows.Media.BrushConverter]::new().ConvertFromString((Get-ThemeColor "#666666"))
     }
     $script:Controls.ToggleLoopText.Text = if ($snapshot.Enabled) { "Loop aus" } else { "Loop ein" }
     $script:Controls.RunnerStateText.Text = if ($null -ne $script:RunnerProcess) { "Runner läuft (PID $($script:RunnerProcess.Id))" } elseif ($null -ne $script:GateProcess) { "Gates laufen" } else { "kein Lauf aktiv" }
@@ -452,16 +484,16 @@ function Update-Dashboard {
 
     $script:Controls.TasksPanel.Children.Clear()
     if (-not $snapshot.Installed) {
-        $script:Controls.TasksPanel.Children.Add((New-StatePanelText "Kein Loop gefunden" "Wähle ein Projekt mit installiertem loop/ oder installiere Agent Loop zuerst." "#8E8E93")) | Out-Null
+        $script:Controls.TasksPanel.Children.Add((New-StatePanelText "Kein Loop gefunden" "Wähle ein Projekt mit installiertem loop/ oder installiere Agent Loop zuerst." "#8E8E8E")) | Out-Null
     } elseif (@($snapshot.Tasks).Count -eq 0) {
-        $script:Controls.TasksPanel.Children.Add((New-StatePanelText "Backlog leer" "Trage Tasks in loop/tasks/todo.md ein." "#8E8E93")) | Out-Null
+        $script:Controls.TasksPanel.Children.Add((New-StatePanelText "Backlog leer" "Trage Tasks in loop/tasks/todo.md ein." "#8E8E8E")) | Out-Null
     } else {
         foreach ($task in @($snapshot.Tasks | Select-Object -First 8)) {
             $color = switch ($task.Status) {
-                "done" { "#30D158" }
-                "in-progress" { "#0A84FF" }
-                "escalated" { "#FF453A" }
-                default { "#8E8E93" }
+                "done" { "#000000" }
+                "in-progress" { "#000000" }
+                "escalated" { "#000000" }
+                default { "#8E8E8E" }
             }
             $critical = if ($task.Critical) { " · critical" } else { "" }
             $script:Controls.TasksPanel.Children.Add((New-StatePanelText "$($task.Id) — $($task.Title)" "Status: $($task.Status)$critical" ([string](@($color)[0])))) | Out-Null
@@ -470,7 +502,7 @@ function Update-Dashboard {
 
     $script:Controls.RecommendationsPanel.Children.Clear()
     foreach ($item in @($recommendations | Select-Object -First 5)) {
-        $color = switch ($item.Severity) { 3 { "#FF453A" } 2 { "#FF9F0A" } 1 { "#0A84FF" } default { "#30D158" } }
+        $color = switch ($item.Severity) { 3 { "#000000" } 2 { "#666666" } 1 { "#000000" } default { "#000000" } }
         $learned = ""
         if ($frequency.ContainsKey($item.Key) -and $frequency[$item.Key] -gt 3) { $learned = " · wiederkehrend ($($frequency[$item.Key])×)" }
         $script:Controls.RecommendationsPanel.Children.Add((New-StatePanelText $item.Text $learned ([string](@($color)[0])))) | Out-Null
@@ -478,10 +510,10 @@ function Update-Dashboard {
 
     $script:Controls.EscalationsPanel.Children.Clear()
     if (@($snapshot.Escalations).Count -eq 0) {
-        $script:Controls.EscalationsPanel.Children.Add((New-StatePanelText "Keine Eskalationen" "Der Loop bleibt autonom." "#30D158")) | Out-Null
+        $script:Controls.EscalationsPanel.Children.Add((New-StatePanelText "Keine Eskalationen" "Der Loop bleibt autonom." "#000000")) | Out-Null
     } else {
         foreach ($esc in @($snapshot.Escalations | Select-Object -Last 4)) {
-            $script:Controls.EscalationsPanel.Children.Add((New-StatePanelText "$($esc.Id) eskaliert" "$($esc.Date) · Quelle: $($esc.Source)" "#FF453A")) | Out-Null
+            $script:Controls.EscalationsPanel.Children.Add((New-StatePanelText "$($esc.Id) eskaliert" "$($esc.Date) · Quelle: $($esc.Source)" "#000000")) | Out-Null
         }
     }
 
@@ -528,6 +560,15 @@ function Start-LoggedProcess([string]$FilePath, [string]$Arguments, [string]$Wor
     $psi.CreateNoWindow = $true
     return [System.Diagnostics.Process]::Start($psi)
 }
+
+$script:Controls.ThemeButton.Add_Click({
+    $nextTheme = if ($script:Theme -eq "dark") { "light" } else { "dark" }
+    Write-Utf8File $script:ThemePath $nextTheme
+    $project = Get-CurrentProjectPath
+    $scriptPath = Join-Path $script:ToolkitRoot "ui\windows\AgentLoopControlCenter.ps1"
+    Start-Process powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$scriptPath,'-ProjectDir',$project,'-Theme',$nextTheme) -WorkingDirectory $script:ToolkitRoot
+    $script:Window.Close()
+})
 
 $script:Controls.BrowseButton.Add_Click({
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -646,6 +687,7 @@ $script:Window.Add_Loaded({
         $script:Controls.ProjectPathTextBox.Text = $ProjectDir
     }
     try {
+        if ($null -ne $script:Controls.ThemeText) { $script:Controls.ThemeText.Text = if ($script:Theme -eq "dark") { "Hell" } else { "Dunkel" } }
         Append-UiLog "Control Center bereit. Native WPF-UI, PowerShell $($PSVersionTable.PSVersion)."
         Update-Dashboard
     } catch {
