@@ -255,7 +255,7 @@ Escalations sit at the top — each card shows when and why it escalated and the
 
 ## Windows Control Center
 
-The toolkit ships an optional native Windows cockpit at `ui/windows/AgentLoopControlCenter.ps1` — a dependency-free WPF application for PowerShell 5.1+ with an Apple-inspired light visual system, a consistent Control Studio CI, a custom loop brand mark and hand-drawn vector icons. Start it with `ui/windows/Start-AgentLoopControlCenter.cmd` or:
+The toolkit ships an optional native Windows cockpit at `ui/windows/AgentLoopControlCenter.ps1` — a dependency-free WPF application for PowerShell 5.1+ with an Apple-Pro-inspired graphite/porcelain visual system, a consistent Control Studio CI, a custom spiral-loop brand mark and hand-drawn vector icons. Start it with `ui/windows/Start-AgentLoopControlCenter.cmd` or:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopControlCenter.ps1 -ProjectDir C:\path\to\project
