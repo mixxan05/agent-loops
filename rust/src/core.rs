@@ -130,8 +130,10 @@ pub fn resolve_project_path(input: &str, base: &Path) -> PathBuf {
     }
     let path = fs::canonicalize(&path).unwrap_or(path);
     let mut s = path.to_string_lossy().to_string();
-    if s.starts_with("\\\\?\\") {
-        s = s.trim_start_matches("\\\\?\\").to_string();
+    if let Some(rest) = s.strip_prefix("\\\\?\\UNC\\") {
+        s = format!("\\\\{rest}");
+    } else if let Some(rest) = s.strip_prefix("\\\\?\\") {
+        s = rest.to_string();
     }
     while s.len() > 3 && s.ends_with('\\') {
         s.pop();
@@ -207,9 +209,18 @@ pub fn foreign_dirty_files(project: &Path) -> (bool, Vec<String>) {
         return (false, vec![]);
     }
     let mut foreign = Vec::new();
+    let mut skip_rename_source = false;
     for field in out.split('\0') {
-        if field.len() >= 4 {
+        if skip_rename_source {
+            skip_rename_source = false;
+            continue;
+        }
+        if field.len() >= 4 && field.is_char_boundary(3) {
+            let status = &field[..2];
             let path = &field[3..];
+            if status.contains('R') || status.contains('C') {
+                skip_rename_source = true;
+            }
             if !path.starts_with("loop/tasks/") {
                 foreign.push(path.to_string())
             }
