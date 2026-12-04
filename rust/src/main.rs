@@ -81,6 +81,13 @@ fn main() {
         .unwrap_or_else(|| base.clone());
     let code = match command.as_str() {
         "install" => {
+            let Some(target) = arg_value(&args, "--target") else {
+                println!("FEHLER: install erfordert --target <projekt>");
+                usage();
+                restore_console(console_cp);
+                std::process::exit(2);
+            };
+            let project = resolve_project_path(&target, &base);
             let agent = arg_value(&args, "--agent").unwrap_or_default();
             install(&project, &agent, &toolkit_root(&args))
         }
