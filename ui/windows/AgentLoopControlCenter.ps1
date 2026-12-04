@@ -343,6 +343,8 @@ foreach ($name in @(
 
 $script:RunnerProcess = $null
 $script:GateProcess = $null
+$script:RunnerPidPath = $null
+$script:GatePidPath = $null
 $script:LastSnapshot = $null
 $script:LogOffsets = @{}
 $script:ToolkitRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
@@ -440,9 +442,12 @@ function Get-ControlledProcessPath($Snapshot, [string]$Prefix) {
     return Join-Path $Snapshot.StateDir ("control-center-" + $Prefix + ".pid")
 }
 
+function Remove-ControlledProcessPath([string]$PidPath) {
+    if ($PidPath -and [System.IO.File]::Exists($PidPath)) { [System.IO.File]::Delete($PidPath) }
+}
+
 function Remove-ControlledProcessFile($Snapshot, [string]$Prefix) {
-    $pidPath = Get-ControlledProcessPath $Snapshot $Prefix
-    if ($pidPath -and [System.IO.File]::Exists($pidPath)) { [System.IO.File]::Delete($pidPath) }
+    Remove-ControlledProcessPath (Get-ControlledProcessPath $Snapshot $Prefix)
 }
 
 function Get-UiProcessCommandLine([int]$ProcessId) {
@@ -471,9 +476,11 @@ function Restore-ControlledProcess($Snapshot, [string]$Prefix, [string]$Expected
     }
     if ($Prefix -eq "runner" -and $null -eq $script:RunnerProcess) {
         $script:RunnerProcess = $process
+        $script:RunnerPidPath = $pidPath
         Append-UiLog "Laufenden Runner übernommen (PID $processId)."
     } elseif ($Prefix -eq "gates" -and $null -eq $script:GateProcess) {
         $script:GateProcess = $process
+        $script:GatePidPath = $pidPath
         Append-UiLog "Laufende Gates übernommen (PID $processId)."
     }
 }
@@ -493,12 +500,14 @@ function Update-ProcessState {
     if ($null -ne $script:RunnerProcess -and -not (Test-UiProcessRunning $script:RunnerProcess)) {
         Append-UiLog ("Runner beendet" + (Get-UiProcessExitText $script:RunnerProcess) + ".")
         $script:RunnerProcess = $null
-        Remove-ControlledProcessFile $script:LastSnapshot "runner"
+        Remove-ControlledProcessPath $script:RunnerPidPath
+        $script:RunnerPidPath = $null
     }
     if ($null -ne $script:GateProcess -and -not (Test-UiProcessRunning $script:GateProcess)) {
         Append-UiLog ("Gates beendet" + (Get-UiProcessExitText $script:GateProcess) + ".")
         $script:GateProcess = $null
-        Remove-ControlledProcessFile $script:LastSnapshot "gates"
+        Remove-ControlledProcessPath $script:GatePidPath
+        $script:GatePidPath = $null
     }
 }
 
@@ -657,6 +666,7 @@ $script:Controls.RunButton.Add_Click({
     $args = '-NoProfile -ExecutionPolicy Bypass -File "' + $runner + '" -ProjectDir "' + $snapshot.ProjectPath + '"'
     try {
         $script:RunnerProcess = Start-LoggedProcess "powershell" $args $snapshot.ProjectPath "runner"
+        $script:RunnerPidPath = Get-ControlledProcessPath $snapshot "runner"
         Append-UiLog "Autonomer Lauf gestartet (PID $($script:RunnerProcess.Id))."
     } catch { Append-UiLog "Runner konnte nicht gestartet werden: $($_.Exception.Message)" }
     Update-Dashboard
@@ -667,7 +677,8 @@ $script:Controls.StopButton.Add_Click({
     try {
         cmd /c ("taskkill /T /F /PID " + $script:RunnerProcess.Id + " >nul 2>&1")
         Append-UiLog "Runner-Prozessbaum gestoppt."
-        Remove-ControlledProcessFile $script:LastSnapshot "runner"
+        Remove-ControlledProcessPath $script:RunnerPidPath
+        $script:RunnerPidPath = $null
         $script:RunnerProcess = $null
     } catch { Append-UiLog "Stoppen fehlgeschlagen: $($_.Exception.Message)" }
     Update-Dashboard
@@ -681,6 +692,7 @@ $script:Controls.GatesButton.Add_Click({
     $args = '-NoProfile -ExecutionPolicy Bypass -File "' + $gates + '"'
     try {
         $script:GateProcess = Start-LoggedProcess "powershell" $args $snapshot.ProjectPath "gates"
+        $script:GatePidPath = Get-ControlledProcessPath $snapshot "gates"
         Append-UiLog "Quality Gates gestartet."
     } catch { Append-UiLog "Gates konnten nicht gestartet werden: $($_.Exception.Message)" }
     Update-Dashboard
