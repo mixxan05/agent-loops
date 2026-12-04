@@ -57,8 +57,7 @@ Require ($LASTEXITCODE -eq 3) "ausgeschalteter Loop muss Exit 3 liefern"
 Require ($ausOutput.Contains("Agent Loop ist AUS")) "ausgeschalteter Loop ohne erwartete Meldung"
 
 Step "Fehlerfall: schreibgeschuetzte .gitignore"
-$EdgeTarget = Join-Path $Repo "demo-rust-edge"
-if (Test-Path $EdgeTarget) { Remove-Item -LiteralPath $EdgeTarget -Recurse -Force -Confirm:$false }
+$EdgeTarget = Join-Path $env:TEMP ("agent-loop-edge-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory $EdgeTarget | Out-Null
 & git -C $EdgeTarget init -q | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $EdgeTarget ".gitkeep"), "", $Utf8NoBom)
