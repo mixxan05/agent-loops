@@ -158,6 +158,9 @@ fn main() {
             }
             let git_probe = |args: &[&str]| {
                 std::process::Command::new("git")
+                    .env_remove("GIT_DIR")
+                    .env_remove("GIT_WORK_TREE")
+                    .env_remove("GIT_INDEX_FILE")
                     .args(args)
                     .current_dir(&probe)
                     .output()
