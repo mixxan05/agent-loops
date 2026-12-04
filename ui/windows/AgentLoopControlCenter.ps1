@@ -313,6 +313,12 @@ function Test-ControlCenterXaml {
     }
 }
 
+function ConvertTo-QuotedProcessArgument([string]$Value) {
+    $trailingBackslashes = [regex]::Match($Value, '\\+$')
+    if ($trailingBackslashes.Success) { $Value += $trailingBackslashes.Value }
+    return '"' + $Value + '"'
+}
+
 if ($SelfTest) {
     $xamlResult = Test-ControlCenterXaml
     if (-not $xamlResult.Ok) { Write-Output "FAIL XAML: $($xamlResult.Error)"; exit 1 }
@@ -328,7 +334,9 @@ if ($SelfTest) {
     foreach ($themedProbe in @($script:ThemedControlCenterXaml, (Get-ControlCenterThemeXaml $ControlCenterXaml "dark"))) {
         if ($themedProbe -match '(Stroke|Fill|Foreground|Value)="(White|Black)"') { Write-Output "FAIL nicht invertierbare Farbnamen"; exit 1 }
     }
-    Write-Output "OK: Control Center XAML und Parser"
+    if ((ConvertTo-QuotedProcessArgument 'D:\') -ne '"D:\\"') { Write-Output "FAIL Argumentquoting Laufwerksstamm"; exit 1 }
+    if ((ConvertTo-QuotedProcessArgument 'C:\foo bar') -ne '"C:\foo bar"') { Write-Output "FAIL Argumentquoting Leerzeichen"; exit 1 }
+    Write-Output "OK: Control Center XAML, Parser und Argumentquoting"
     exit 0
 }
 
@@ -632,7 +640,7 @@ $script:Controls.ThemeButton.Add_Click({
     Write-Utf8File $script:ThemePath $nextTheme
     $project = Get-CurrentProjectPath
     $scriptPath = Join-Path $script:ToolkitRoot "ui\windows\AgentLoopControlCenter.ps1"
-    $restartArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -ProjectDir "' + $project + '" -Theme ' + $nextTheme
+    $restartArguments = '-NoProfile -ExecutionPolicy Bypass -File ' + (ConvertTo-QuotedProcessArgument $scriptPath) + ' -ProjectDir ' + (ConvertTo-QuotedProcessArgument $project) + ' -Theme ' + $nextTheme
     $restartInfo = New-Object System.Diagnostics.ProcessStartInfo("powershell", $restartArguments)
     $restartInfo.WorkingDirectory = $script:ToolkitRoot
     $restartInfo.UseShellExecute = $false
@@ -663,7 +671,7 @@ $script:Controls.RunButton.Add_Click({
     if ($null -ne $script:RunnerProcess) { Append-UiLog "Runner läuft bereits."; return }
     $runner = Join-Path $snapshot.LoopDir "run-loop.ps1"
     if (-not [System.IO.File]::Exists($runner)) { Append-UiLog "Start abgebrochen: loop/run-loop.ps1 fehlt."; return }
-    $args = '-NoProfile -ExecutionPolicy Bypass -File "' + $runner + '" -ProjectDir "' + $snapshot.ProjectPath + '"'
+    $args = '-NoProfile -ExecutionPolicy Bypass -File ' + (ConvertTo-QuotedProcessArgument $runner) + ' -ProjectDir ' + (ConvertTo-QuotedProcessArgument $snapshot.ProjectPath)
     try {
         $script:RunnerProcess = Start-LoggedProcess "powershell" $args $snapshot.ProjectPath "runner"
         $script:RunnerPidPath = Get-ControlledProcessPath $snapshot "runner"
