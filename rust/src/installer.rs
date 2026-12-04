@@ -259,6 +259,17 @@ pub fn install(target: &Path, agent: &str, toolkit_root: &Path) -> i32 {
         let _ = write_utf8(&gi, &snippet);
         println!("  - .gitignore angelegt (loop/state/, loop/report.html).");
     }
+    let geschriebene_gitignore = read_bytes_latin1(&gi);
+    if !Regex::new(r"(?m)^/?loop/state/?\s*$")
+        .unwrap()
+        .is_match(&geschriebene_gitignore)
+        || !Regex::new(r"(?m)^/?loop/report\.html\s*$")
+            .unwrap()
+            .is_match(&geschriebene_gitignore)
+    {
+        println!("  FEHLER: .gitignore konnte nicht wirksam geschrieben werden.");
+        return 5;
+    }
 
     let ga = target.join(".gitattributes");
     let ga_snippet = read_utf8(
