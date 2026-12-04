@@ -7,3 +7,8 @@ loop/state/
 # Betriebssystem
 Thumbs.db
 .DS_Store
+
+# Rust-Port (lokale Artefakte)
+rust/target/
+demo-rust-debug/
+demo-rust-run/
