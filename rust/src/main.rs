@@ -140,7 +140,55 @@ fn main() {
                 println!("FAIL Argumentquoting Leerzeichen");
                 std::process::exit(1)
             }
-            println!("OK: Rust-Core geladen und Argumentquoting korrekt");
+            let bom_probe =
+                env::temp_dir().join(format!("agent-loop-bom-selftest-{}", std::process::id()));
+            let _ = std::fs::write(&bom_probe, [0xef, 0xbb, 0xbf, b'T', b'e', b's', b't']);
+            let bom_text = agent_loop_rs::core::read_utf8(&bom_probe);
+            let _ = std::fs::remove_file(&bom_probe);
+            if bom_text != "Test" {
+                println!("FAIL UTF-8-BOM wird nicht wie .NET ReadAllText entfernt");
+                std::process::exit(1)
+            }
+            let probe =
+                env::temp_dir().join(format!("agent-loop-rename-selftest-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&probe);
+            if std::fs::create_dir_all(&probe).is_err() {
+                println!("FAIL Selftest-Verzeichnis");
+                std::process::exit(1)
+            }
+            let git_probe = |args: &[&str]| {
+                std::process::Command::new("git")
+                    .args(args)
+                    .current_dir(&probe)
+                    .output()
+                    .map(|out| out.status.success())
+                    .unwrap_or(false)
+            };
+            let _ = agent_loop_rs::core::write_utf8(&probe.join("ürsprünglich.txt"), "x");
+            let setup_ok = git_probe(&["init", "-q"])
+                && git_probe(&["add", "-A"])
+                && git_probe(&[
+                    "-c",
+                    "user.email=selftest@loop",
+                    "-c",
+                    "user.name=selftest",
+                    "commit",
+                    "-qm",
+                    "init",
+                ])
+                && std::fs::rename(probe.join("ürsprünglich.txt"), probe.join("zielö.txt")).is_ok()
+                && git_probe(&["add", "-A"]);
+            if !setup_ok {
+                println!("FAIL Git-Rename-Selftest konnte nicht vorbereitet werden");
+                std::process::exit(1)
+            }
+            let (git_ok, foreign) = agent_loop_rs::core::foreign_dirty_files(&probe);
+            let _ = std::fs::remove_dir_all(&probe);
+            if !git_ok || foreign.len() != 1 || !foreign[0].ends_with("zielö.txt") {
+                println!("FAIL Git-Umbenennung mit Umlauten: {foreign:?}");
+                std::process::exit(1)
+            }
+            println!("OK: Rust-Core, UTF-8-BOM, Git-Umlaute und Argumentquoting korrekt");
             0
         }
         _ => {

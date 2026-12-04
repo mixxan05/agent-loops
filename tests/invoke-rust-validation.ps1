@@ -30,6 +30,11 @@ Require ($LASTEXITCODE -eq 0) "agent-loop selftest"
 & $Ui --selftest
 Require ($LASTEXITCODE -eq 0) "control-center selftest"
 
+Step "Fehlerfall: Installation ohne Ziel"
+$installOhneZiel = & $Cli install 2>&1 | Out-String
+Require ($LASTEXITCODE -eq 2) "install ohne --target muss Exit 2 liefern"
+Require ($installOhneZiel.Contains("install erfordert --target")) "install ohne --target ohne klare Fehlermeldung"
+
 Step "Frisches Rust-Demo projekt"
 if (Test-Path $Target) { Remove-Item -LiteralPath $Target -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory $Target | Out-Null
@@ -45,6 +50,29 @@ Require ($LASTEXITCODE -eq 0) "Rust-Installer Exit $LASTEXITCODE"
 Require (Test-Path (Join-Path $Target "loop\loop.config.json")) "loop.config.json fehlt"
 Require (Test-Path (Join-Path $Target "AGENTS.md")) "AGENTS.md fehlt"
 Require (Test-Path (Join-Path $Target ".claude\settings.json")) "Claude settings fehlen"
+
+Step "Fehlerfall: Loop ausgeschaltet"
+$ausOutput = & $Cli run --project-dir $Target 2>&1 | Out-String
+Require ($LASTEXITCODE -eq 3) "ausgeschalteter Loop muss Exit 3 liefern"
+Require ($ausOutput.Contains("Agent Loop ist AUS")) "ausgeschalteter Loop ohne erwartete Meldung"
+
+Step "Fehlerfall: schreibgeschuetzte .gitignore"
+$EdgeTarget = Join-Path $Repo "demo-rust-edge"
+if (Test-Path $EdgeTarget) { Remove-Item -LiteralPath $EdgeTarget -Recurse -Force -Confirm:$false }
+New-Item -ItemType Directory $EdgeTarget | Out-Null
+& git -C $EdgeTarget init -q | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $EdgeTarget ".gitkeep"), "", $Utf8NoBom)
+& git -C $EdgeTarget add -A | Out-Null
+& git -C $EdgeTarget -c user.email=demo@loop -c user.name=demo commit -qm "Edge initial" | Out-Null
+$edgeGitignore = Join-Path $EdgeTarget ".gitignore"
+[System.IO.File]::WriteAllText($edgeGitignore, "# locked`n", $Utf8NoBom)
+[System.IO.File]::SetAttributes($edgeGitignore, [System.IO.FileAttributes]::ReadOnly)
+$edgeOutput = & $Cli install --target $EdgeTarget --agent claude-code --toolkit-root $Repo 2>&1 | Out-String
+$edgeExit = $LASTEXITCODE
+[System.IO.File]::SetAttributes($edgeGitignore, [System.IO.FileAttributes]::Normal)
+Remove-Item -LiteralPath $EdgeTarget -Recurse -Force -Confirm:$false
+Require ($edgeExit -eq 5) "schreibgeschuetzte .gitignore muss Exit 5 liefern (war $edgeExit)"
+Require ($edgeOutput.Contains(".gitignore konnte nicht wirksam geschrieben werden")) "schreibgeschuetzte .gitignore ohne klare Fehlermeldung"
 
 Step "Demo-Verdrahtung"
 $zielLoop = Join-Path $Target "loop"
