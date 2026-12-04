@@ -763,7 +763,7 @@ $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromSeconds(4)
 $timer.Add_Tick({
     try {
-        if ($script:Controls.AutoOptimizeCheckBox.IsChecked -and $null -ne $script:LastSnapshot) {
+        if ($script:Controls.AutoOptimizeCheckBox.IsChecked -and $null -ne $script:LastSnapshot -and $script:LastSnapshot.Enabled) {
             $null = @(Repair-SafeLoopState $script:LastSnapshot)
         }
         Update-Dashboard
