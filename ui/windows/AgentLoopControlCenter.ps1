@@ -623,7 +623,12 @@ $script:Controls.ThemeButton.Add_Click({
     Write-Utf8File $script:ThemePath $nextTheme
     $project = Get-CurrentProjectPath
     $scriptPath = Join-Path $script:ToolkitRoot "ui\windows\AgentLoopControlCenter.ps1"
-    Start-Process powershell -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$scriptPath,'-ProjectDir',$project,'-Theme',$nextTheme) -WorkingDirectory $script:ToolkitRoot
+    $restartArguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -ProjectDir "' + $project + '" -Theme ' + $nextTheme
+    $restartInfo = New-Object System.Diagnostics.ProcessStartInfo("powershell", $restartArguments)
+    $restartInfo.WorkingDirectory = $script:ToolkitRoot
+    $restartInfo.UseShellExecute = $false
+    $restartInfo.CreateNoWindow = $true
+    [void][System.Diagnostics.Process]::Start($restartInfo)
     $script:Window.Close()
 })
 
