@@ -435,6 +435,55 @@ function Test-UiProcessRunning($Process) {
     } catch { return $false }
 }
 
+function Get-ControlledProcessPath($Snapshot, [string]$Prefix) {
+    if ($null -eq $Snapshot) { return "" }
+    return Join-Path $Snapshot.StateDir ("control-center-" + $Prefix + ".pid")
+}
+
+function Remove-ControlledProcessFile($Snapshot, [string]$Prefix) {
+    $pidPath = Get-ControlledProcessPath $Snapshot $Prefix
+    if ($pidPath -and [System.IO.File]::Exists($pidPath)) { [System.IO.File]::Delete($pidPath) }
+}
+
+function Get-UiProcessCommandLine([int]$ProcessId) {
+    try {
+        $entry = Get-CimInstance Win32_Process -Filter ("ProcessId = " + $ProcessId) -ErrorAction Stop
+        return [string]$entry.CommandLine
+    } catch { return "" }
+}
+
+function Restore-ControlledProcess($Snapshot, [string]$Prefix, [string]$ExpectedScript) {
+    $pidPath = Get-ControlledProcessPath $Snapshot $Prefix
+    if (-not $pidPath -or -not [System.IO.File]::Exists($pidPath)) { return }
+    $processId = 0
+    if (-not [int]::TryParse((Read-Utf8File $pidPath).Trim(), [ref]$processId)) {
+        Remove-ControlledProcessFile $Snapshot $Prefix
+        return
+    }
+    try { $process = Get-Process -Id $processId -ErrorAction Stop }
+    catch {
+        Remove-ControlledProcessFile $Snapshot $Prefix
+        return
+    }
+    if ((Get-UiProcessCommandLine $processId) -notmatch [regex]::Escape($ExpectedScript)) {
+        Remove-ControlledProcessFile $Snapshot $Prefix
+        return
+    }
+    if ($Prefix -eq "runner" -and $null -eq $script:RunnerProcess) {
+        $script:RunnerProcess = $process
+        Append-UiLog "Laufenden Runner übernommen (PID $processId)."
+    } elseif ($Prefix -eq "gates" -and $null -eq $script:GateProcess) {
+        $script:GateProcess = $process
+        Append-UiLog "Laufende Gates übernommen (PID $processId)."
+    }
+}
+
+function Restore-ControlledProcesses($Snapshot) {
+    if (-not $Snapshot.Installed) { return }
+    Restore-ControlledProcess $Snapshot "runner" (Join-Path $Snapshot.LoopDir "run-loop.ps1")
+    Restore-ControlledProcess $Snapshot "gates" (Join-Path $Snapshot.LoopDir "gates.ps1")
+}
+
 function Get-UiProcessExitText($Process) {
     try { $Process.Refresh(); if ($Process.HasExited) { return " mit Exit-Code $($Process.ExitCode)" } } catch { }
     return ""
@@ -444,18 +493,21 @@ function Update-ProcessState {
     if ($null -ne $script:RunnerProcess -and -not (Test-UiProcessRunning $script:RunnerProcess)) {
         Append-UiLog ("Runner beendet" + (Get-UiProcessExitText $script:RunnerProcess) + ".")
         $script:RunnerProcess = $null
+        Remove-ControlledProcessFile $script:LastSnapshot "runner"
     }
     if ($null -ne $script:GateProcess -and -not (Test-UiProcessRunning $script:GateProcess)) {
         Append-UiLog ("Gates beendet" + (Get-UiProcessExitText $script:GateProcess) + ".")
         $script:GateProcess = $null
+        Remove-ControlledProcessFile $script:LastSnapshot "gates"
     }
 }
 
 function Update-Dashboard {
-    Update-ProcessState
     $project = Get-CurrentProjectPath
     $snapshot = Get-LoopSnapshot $project
     $script:LastSnapshot = $snapshot
+    Restore-ControlledProcesses $snapshot
+    Update-ProcessState
     $recommendations = @(Get-Recommendations $snapshot)
     $frequency = Update-HealthMemory $snapshot $recommendations
     foreach ($item in $recommendations) {
@@ -561,7 +613,9 @@ function Start-LoggedProcess([string]$FilePath, [string]$Arguments, [string]$Wor
     $psi.WorkingDirectory = $WorkingDirectory
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
-    return [System.Diagnostics.Process]::Start($psi)
+    $process = [System.Diagnostics.Process]::Start($psi)
+    if ($null -ne $process) { Write-Utf8File (Get-ControlledProcessPath $snapshot $Prefix) ([string]$process.Id) }
+    return $process
 }
 
 $script:Controls.ThemeButton.Add_Click({
@@ -608,6 +662,7 @@ $script:Controls.StopButton.Add_Click({
     try {
         cmd /c ("taskkill /T /F /PID " + $script:RunnerProcess.Id + " >nul 2>&1")
         Append-UiLog "Runner-Prozessbaum gestoppt."
+        Remove-ControlledProcessFile $script:LastSnapshot "runner"
         $script:RunnerProcess = $null
     } catch { Append-UiLog "Stoppen fehlgeschlagen: $($_.Exception.Message)" }
     Update-Dashboard
