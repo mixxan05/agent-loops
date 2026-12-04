@@ -373,7 +373,11 @@ impl ControlCenterApp {
         ));
         const MAX: usize = 120_000;
         if self.log_text.len() > MAX {
-            self.log_text = self.log_text.split_off(self.log_text.len() - MAX);
+            let mut cut = self.log_text.len() - MAX;
+            while !self.log_text.is_char_boundary(cut) {
+                cut += 1;
+            }
+            self.log_text = self.log_text.split_off(cut);
         }
     }
 
@@ -395,7 +399,8 @@ impl ControlCenterApp {
             let _ = fs::remove_file(pid_path);
             return;
         };
-        if !cmd.contains(expected_fragment) {
+        let matches_runner = prefix == "runner" && cmd.contains("run-loop.ps1");
+        if !cmd.contains(expected_fragment) && !matches_runner {
             let _ = fs::remove_file(pid_path);
             return;
         }
@@ -620,8 +625,8 @@ impl ControlCenterApp {
     fn open_report(&mut self) {
         if let Some(snapshot) = &self.last_snapshot {
             if Path::new(&snapshot.report_path).is_file() {
-                let _ = Command::new("cmd")
-                    .args(["/c", "start", "", &snapshot.report_path])
+                let _ = Command::new("rundll32.exe")
+                    .args(["url.dll,FileProtocolHandler", &snapshot.report_path])
                     .spawn();
                 self.append_log("Report geöffnet.");
             } else {
