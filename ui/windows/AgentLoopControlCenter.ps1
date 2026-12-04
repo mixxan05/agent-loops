@@ -405,7 +405,7 @@ function Append-NewLogContent([string]$Path) {
         if ($script:LogOffsets.ContainsKey($Path)) { $offset = [int64]$script:LogOffsets[$Path] }
         if ($length -lt $offset) { $offset = 0 }
         if ($length -eq $offset) { return }
-        $stream = [System.IO.File]::OpenRead($Path)
+        $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         try {
             [void]$stream.Seek($offset, [System.IO.SeekOrigin]::Begin)
             $bytes = New-Object byte[] ($length - $offset)
