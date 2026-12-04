@@ -818,7 +818,7 @@ impl eframe::App for ControlCenterApp {
             }
             self.update_dashboard();
         }
-        ctx.request_repaint_after(Duration::from_millis(500));
+        ctx.request_repaint_after(Duration::from_millis(4000));
         let palette = self.theme.palette();
         let mut visuals = if self.theme == Theme::Dark {
             egui::Visuals::dark()
