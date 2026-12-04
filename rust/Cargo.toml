@@ -26,3 +26,9 @@ sysinfo = "0.40"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem", "Win32_System_Console"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

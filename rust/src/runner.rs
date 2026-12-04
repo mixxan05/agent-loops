@@ -681,10 +681,7 @@ fn run_loop_impl(
     state.lauf_gestartet = true;
     update_report(state, 0, "", 0, true, "", &mut report_notes);
 
-    loop {
-        let Some((task_id, task_title, _)) = next_task(&todo_path) else {
-            break;
-        };
+    while let Some((task_id, task_title, _)) = next_task(&todo_path) {
         state.iteration += 1;
         let iteration = state.iteration;
         if iteration > max_iter {

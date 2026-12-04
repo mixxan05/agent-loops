@@ -57,7 +57,11 @@ pub struct Recommendation {
 
 pub fn read_utf8(path: &Path) -> String {
     fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map(|bytes| {
+            String::from_utf8_lossy(&bytes)
+                .trim_start_matches('\u{feff}')
+                .to_string()
+        })
         .unwrap_or_default()
 }
 

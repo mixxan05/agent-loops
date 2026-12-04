@@ -453,7 +453,7 @@ impl ControlCenterApp {
         for item in &mut recommendations {
             item.score = item.severity * 1000 + *self.frequency.get(&item.key).unwrap_or(&0) as i32;
         }
-        recommendations.sort_by(|a, b| b.score.cmp(&a.score));
+        recommendations.sort_by_key(|item| std::cmp::Reverse(item.score));
         self.recommendations = recommendations;
         self.last_snapshot = Some(snapshot.clone());
         self.last_refresh = format!("aktualisiert {}", Local::now().format("%H:%M:%S"));
@@ -926,7 +926,7 @@ impl eframe::App for ControlCenterApp {
                         .inner_margin(Margin::same(8))
                         .show(ui, |ui| {
                             ui.vertical_centered(|ui| {
-                                if ui.checkbox(&mut self.auto_optimize, "").changed() {}
+                                ui.checkbox(&mut self.auto_optimize, "");
                                 ui.label(
                                     RichText::new("Autopilot · sichere Reparaturen")
                                         .color(palette.rail_icon)
