@@ -263,6 +263,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopContro
 
 It can install Agent Loop into a selected Git project, turns the loop on/off, starts and stops `run-loop.ps1`, runs the gates, regenerates and opens `report.html`, surfaces backlog/verifier/escalation state in near real time, and opens `loop.config.json` for editing. Its autopilot keeps a small local health history in `loop/state/control-center-health.json`, learns which findings recur, prioritizes those recommendations, and applies only non-destructive repairs such as recreating missing state infrastructure. It deliberately does **not** rewrite gates, prompts, tasks or source code — those remain explicit human or agent decisions.
 
+### Native Rust implementation (Windows)
+
+For maximum runtime efficiency the Windows runner, installer, report generator and Control Center are also implemented in Rust under `rust/`. Build them once with:
+
+```powershell
+cd rust
+cargo build --release
+```
+
+The resulting binaries are `rust/target/release/agent-loop.exe` (CLI: `install`, `run`, `report`, `selftest`) and `rust/target/release/agent-loop-control-center.exe` (native UI). `ui/windows/Start-AgentLoopControlCenter.cmd` automatically prefers the Rust UI when the release binary exists and falls back to the PowerShell/WPF implementation otherwise. Example:
+
+```powershell
+rust/target/release/agent-loop.exe install --target C:/path/to/project --agent claude-code --toolkit-root .
+rust/target/release/agent-loop.exe run --project-dir C:/path/to/project
+```
+
+The Rust port keeps the same file protocol and validates against the same demo, gate-retry, escalation and rendered-report checks. Project-owned `gates.ps1`/`gates.sh` files and external agent CLIs intentionally remain external commands: they are user/project code, not hard-coded runner logic. The PowerShell and Bash implementations stay in the repository as compatibility and reference implementations.
+
 The Control Center is optional. The file-based protocol remains the source of truth, so the runner, the HTML overview and manual operation keep working without it.
 
 ## Claude Code Native Integration

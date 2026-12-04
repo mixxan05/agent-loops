@@ -204,6 +204,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\ui\windows\AgentLoopContro
 
 Es installiert Agent Loop in ein ausgewähltes Git-Projekt, schaltet den Loop ein/aus, startet und stoppt `run-loop.ps1`, führt die Gates aus, erzeugt und öffnet `report.html`, zeigt Backlog, Verifier und Eskalationen nahezu live und öffnet `loop.config.json` zur Bearbeitung. Der Autopilot führt eine kleine lokale Zustandshistorie in `loop/state/control-center-health.json`, lernt daraus wiederkehrende Befunde, priorisiert Empfehlungen und repariert nur nicht-destruktive Infrastruktur. Er verändert bewusst **keine** Gates, Prompts, Tasks oder Projektquellen — das bleiben explizite menschliche oder agentische Entscheidungen.
 
+### Native Rust-Umsetzung (Windows)
+
+Für maximale Laufzeiteffizienz sind Windows-Runner, Installer, Report-Generator und Control Center zusätzlich in Rust unter `rust/` implementiert. Einmalig bauen:
+
+```powershell
+cd rust
+cargo build --release
+```
+
+Die Binaries sind `rust/target/release/agent-loop.exe` (CLI: `install`, `run`, `report`, `selftest`) und `rust/target/release/agent-loop-control-center.exe` (native UI). `ui/windows/Start-AgentLoopControlCenter.cmd` bevorzugt automatisch die Rust-UI, wenn das Release-Binary existiert, und nutzt sonst weiterhin die PowerShell/WPF-Umsetzung. Beispiel:
+
+```powershell
+rust/target/release/agent-loop.exe install --target C:/pfad/zum/projekt --agent claude-code --toolkit-root .
+rust/target/release/agent-loop.exe run --project-dir C:/pfad/zum/projekt
+```
+
+Die Rust-Umsetzung nutzt dasselbe Dateiprotokoll und wird gegen dieselbe Demo mit Gate-Retry, Eskalation und gerendertem Report validiert. Projekt-eigene `gates.ps1`/`gates.sh` und externe Agent-CLIs bleiben bewusst externe Kommandos: Sie sind Projektcode, keine fest verdrahtete Runner-Logik. Die PowerShell- und Bash-Umsetzungen bleiben als Kompatibilitäts- und Referenzimplementierungen im Repository.
+
 Das Control Center ist optional. Das dateibasierte Protokoll bleibt die Wahrheitsquelle; Runner, HTML-Übersicht und manuelle Bedienung funktionieren ohne es unverändert weiter.
 
 ## Native Claude-Code-Integration
