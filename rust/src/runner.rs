@@ -888,7 +888,15 @@ fn run_loop_impl(
         }
 
         if fehler_quelle.is_empty() && verifier_enabled {
-            let _ = fs::remove_file(state_dir.join("verdict.md"));
+            let verdict_path = state_dir.join("verdict.md");
+            if verdict_path.exists() && fs::remove_file(&verdict_path).is_err() {
+                fehler_quelle = "runner".into();
+                fehler_text =
+                    "Vorheriges Verifier-Urteil konnte nicht entfernt werden (fail-closed).".into();
+            }
+        }
+
+        if fehler_quelle.is_empty() && verifier_enabled {
             let _ = write_utf8(&state_dir.join("current-task.txt"), &task_id);
             let zeile = format!("**Runner:** Zu prüfen ist **{task_id}** („{task_title}“); der Diff liegt in loop/state/current-diff.patch.");
             let _ = write_utf8(&prompt_path, &new_prompt(&verifier_vorlage, &zeile));
@@ -903,10 +911,11 @@ fn run_loop_impl(
                 &mut report_notes,
             );
             let stand_vorher = arbeitsstand(&project_dir);
-            if manual {
-                manual_step("VERIFIER", &prompt_path)
+            let verifier_code = if manual {
+                manual_step("VERIFIER", &prompt_path);
+                0
             } else {
-                let _ = invoke_agent_command(
+                invoke_agent_command(
                     &verifier_cmd,
                     &prompt_path,
                     timeout_min,
@@ -914,9 +923,12 @@ fn run_loop_impl(
                     &project_dir,
                     &loop_dir,
                     "verifier",
-                );
-            }
-            if arbeitsstand(&project_dir) != stand_vorher {
+                )
+            };
+            if !manual && verifier_code == 124 {
+                fehler_quelle = "runner".into();
+                fehler_text = format!("Verifier hat Timeout ({timeout_min} min) erreicht (fail-closed) — sein Urteil zählt nicht.");
+            } else if arbeitsstand(&project_dir) != stand_vorher {
                 let stash_msg = format!("loop({task_id}): Änderungen des Verifiers");
                 let _ = git_str(
                     &project_dir,
