@@ -480,7 +480,7 @@ function Restore-ControlledProcess($Snapshot, [string]$Prefix, [string]$Expected
     }
     $commandLine = Get-UiProcessCommandLine $processId
     $isExpected = $commandLine -match [regex]::Escape($ExpectedScript)
-    if ($Prefix -eq "runner" -and $commandLine -match "agent-loop(\.exe)?\s+run\b") { $isExpected = $true }
+    if ($Prefix -eq "runner" -and $commandLine -match 'agent-loop(\.exe)?"?\s+run\b') { $isExpected = $true }
     if (-not $isExpected) {
         Remove-ControlledProcessFile $Snapshot $Prefix
         return
