@@ -29,7 +29,7 @@ Grundprinzip: **Loop-Logik in Skripten (deterministisch), Intelligenz in Prompts
 4. Runner erzeugt den Diff seit dem ersten Versuch dieser Task
 5. **Verifier-Agent** (unabhängiger Aufruf) versucht aktiv zu widerlegen, dass die Änderung korrekt ist → `VERDICT: PASS|FAIL` — fehlt das Verdict oder ist es unlesbar, gilt **FAIL (fail-closed)**
 6. PASS → verifiziert (Log in `done.md`), nächste Task | FAIL → Feedback in die Task, neuer Versuch
-7. 3 Fehlversuche → **Eskalation** nach `loop/state/escalations.md` — deine einzige Inbox
+7. 3 Fehlversuche oder ein vom Worker gemeldeter Blocker → **Eskalation** nach `loop/state/escalations.md` — deine einzige Inbox
 
 Wichtige Sicherheitseigenschaften:
 
@@ -122,7 +122,7 @@ Platzhalter: `{PROMPT_FILE}`, `{PROJECT_DIR}`, `{LOOP_DIR}`. Prompts werden imme
 | Feld | Default | Bedeutung |
 |---|---|---|
 | `agent` | `claude-code` | aktives Preset aus `agents` |
-| `maxAttemptsPerTask` | `3` | Fehlversuche bis zur Eskalation |
+| `maxAttemptsPerTask` | `3` | Fehlversuche bis zur Eskalation. Eine `**Blocker:**`-Notiz des Workers eskaliert sofort |
 | `maxIterationsPerRun` | `20` | harte Obergrenze pro Runner-Lauf |
 | `agentTimeoutMinutes` | `30` | Timeout pro Aufruf; hängende CLI wird beendet = Fehlversuch. Der Bash-Runner braucht dafür `timeout` oder `gtimeout` und startet ohne nicht |
 | `verifierEnabled` | `true` | adversariales KI-Review nach grünen Gates — strikt `true` oder `false`; alles andere wird abgewiesen (Exit 5), statt den Verifier still abzuschalten |

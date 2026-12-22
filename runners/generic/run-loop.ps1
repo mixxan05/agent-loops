@@ -108,6 +108,11 @@ function Get-TaskBlock([string]$Todo, [string]$Id) {
     return $text.Substring($start.Index)
 }
 
+# Zahl der **Blocker:**-Zeilen im Task-Block.
+function Get-BlockerZahl([string]$Todo, [string]$Id) {
+    return [regex]::Matches((Get-TaskBlock $Todo $Id), '(?m)^\*\*Blocker:\*\*').Count
+}
+
 # Alle Kopfzeilen (erste je ID) — für den Vorher/Nachher-Vergleich um den Worker.
 function Get-Kopfzeilen([string]$Todo) {
     $h = @{}
@@ -530,6 +535,7 @@ try {
         # wenn der Versuch vorbei ist.
         Update-Report $iteration $task.Id $versuch $true "worker"
         $kopfVorher = Get-Kopfzeilen $TodoPath
+        $blockerVorher = Get-BlockerZahl $TodoPath $task.Id
         $promptPath = Join-Path $StateDir "current-prompt.md"
         Write-Utf8 $promptPath (New-Prompt $workerVorlage "**Runner:** Deine Task in diesem Durchlauf ist **$($task.Id)** („$($task.Title)“) — bearbeite genau diese eine Task.")
         $workerLog = Join-Path $StateDir "worker-output.log"
@@ -559,7 +565,7 @@ try {
         $wip = Invoke-GitCommitAll "loop($($task.Id)): Versuch $versuch [wip]"
 
         # --- Fehlversuch-Prüfkette (fail-closed) ---
-        $fehlerQuelle = ""; $fehlerText = ""
+        $fehlerQuelle = ""; $fehlerText = ""; $blocker = $false
 
         if ($timeoutHit) {
             $fehlerQuelle = "runner"
@@ -604,6 +610,12 @@ try {
             if ($statusJetzt -cne "done") {
                 $fehlerQuelle = "runner"
                 $fehlerText = "Task wurde nicht abgeschlossen (Status ist '$statusJetzt' statt 'done'). Entweder Blocker oder Abbruch — siehe loop/state/worker-output.log (Fehlerausgabe: worker-output.log.err)."
+                # PROMPT.md, Regel 10: Mit einer neuen **Blocker:**-Notiz gibt der Worker
+                # die Task ab. Derselbe Auftrag scheiterte wieder — sie geht sofort an den Menschen.
+                if ((Get-BlockerZahl $TodoPath $task.Id) -gt $blockerVorher) {
+                    $blocker = $true
+                    $fehlerText = "Der Worker hat einen Blocker gemeldet (siehe **Blocker:** im Task-Block). Kein neuer Versuch."
+                }
                 $logEnde = Get-LogEnde $workerLog
                 if ($logEnde -ne "") { $fehlerText += "`nLetzte Ausgabe des Agenten:`n$logEnde" }
             }
@@ -674,8 +686,11 @@ try {
             Write-Output "  -> ERFOLG: Gates grün, $(if ($verifierEnabled) { 'Verifier PASS' } else { 'Verifier deaktiviert' }) — verifiziert bei $(Get-Kurz $headSha)"
         } else {
             Add-TaskFeedback $TodoPath $task.Id $versuch $fehlerQuelle $fehlerText
-            $attempts[$task.Id] = $versuch; Save-Attempts
-            if ($versuch -ge $maxAttempts) {
+            # Ein Blocker verbraucht das ganze Versuchsbudget: Nach dem Wiederöffnen durch
+            # den Menschen beginnt die Task wie nach jeder Eskalation von vorn.
+            $zaehler = $(if ($blocker) { $maxAttempts } else { $versuch })
+            $attempts[$task.Id] = $zaehler; Save-Attempts
+            if ($zaehler -ge $maxAttempts) {
                 Set-TaskStatus $TodoPath $task.Id "escalated" $kopfVorher[$task.Id]
                 $headSha = Get-Head
                 Write-Utf8 $shaPath $headSha

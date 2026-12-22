@@ -74,6 +74,10 @@ fi
 printf '%s' "$N" > "$COUNT_FILE"
 {
   echo "Agent Loop: Quality Gates sind ROT — Session-Ende blockiert (Nacharbeitsrunde $N/$MAX_RUNDEN). Behebe die folgenden Fehler und beende erneut:"
+  LAENGE=$(printf '%s\n' "$AUSGABE" | wc -c | tr -d ' ')
+  if [ "$LAENGE" -gt 1500 ]; then
+    echo "(gekürzt: die letzten 1500 von $LAENGE Bytes; die ganze Ausgabe zeigen die Gates selbst: loop/gates.ps1 bzw. loop/gates.sh)"
+  fi
   # Die letzten 1500 Bytes — ein Schnitt mitten in einem Umlaut hinterließe am
   # Anfang verwaiste UTF-8-Folgebytes (10xxxxxx); sed entfernt sie. Die
   # Bytegrenzen kommen aus printf, weil BSD-sed (macOS) kein \x kennt.

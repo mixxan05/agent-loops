@@ -9,6 +9,8 @@
 #    T-003: Gates grün, aber inhaltlich falsch — Verifier sagt FAIL
 #  Verifier-Rolle: PASS für alles außer T-003; mit Umgebungsvariable
 #  MOCK_NO_VERDICT=1 wird KEIN verdict.md geschrieben (fail-closed-Test).
+#  Mit MOCK_BLOCKER=1 meldet der Worker bei T-001 einen Blocker, statt sie zu
+#  lösen — sie muss nach diesem einen Versuch eskalieren (Blocker-Test).
 # =====================================================================
 param(
     [Parameter(Mandatory = $true)][string]$PromptFile,
@@ -64,6 +66,15 @@ if ($prompt -match "LOOP-ROLLE: WORKER") {
     if (-not $m.Success) { Write-Output "Mock-Worker: keine offene Task."; exit 0 }
     $id = $m.Groups[1].Value; $titel = $m.Groups[2].Value
     Set-Status $id "in-progress"
+
+    if ($env:MOCK_BLOCKER -eq "1" -and $id -eq "T-001") {
+        # Wie PROMPT.md, Regel 10: Status zurück auf open, Notiz ans Ende des Task-Blocks.
+        Set-Status $id "open"
+        $block = Get-Block $id
+        Write-Utf8 $Todo ((Read-Utf8 $Todo).Replace($block, $block.TrimEnd() + "`n**Blocker:** Zugang zum Testsystem fehlt.`n`n"))
+        Write-Output "Mock-Worker: $id meldet einen Blocker."
+        exit 0
+    }
 
     switch ($id) {
         "T-001" {

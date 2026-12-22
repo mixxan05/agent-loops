@@ -142,6 +142,10 @@ task_block() {  # $1 = ID → kompletter (erster) Task-Block
     drin { print }' "$TODO"
 }
 
+blocker_zahl() {  # $1 = ID → Zahl der **Blocker:**-Zeilen im Task-Block
+  task_block "$1" | grep -c '^\*\*Blocker:\*\*'
+}
+
 add_feedback() {  # $1 = ID, $2 = Versuch, $3 = Quelle, $4 = Text
   local text="$4"
   # Anfang UND Ende behalten: Test-Runner und Builds melden den eigentlichen
@@ -504,6 +508,7 @@ while true; do
   # der Versuch vorbei ist.
   update_report "$ITERATION" "$TASK_ID" "$VERSUCH" true worker
   KOPF_VORHER=$(kopfzeilen)
+  BLOCKER_VORHER=$(blocker_zahl "$TASK_ID")
   PROMPT_PATH="$STATE_DIR/current-prompt.md"
   neuer_prompt "$WORKER_VORLAGE" "**Runner:** Deine Task in diesem Durchlauf ist **$TASK_ID** („$TASK_TITEL“) — bearbeite genau diese eine Task." > "$PROMPT_PATH"
   TIMEOUT_HIT=0
@@ -530,7 +535,7 @@ while true; do
   WIP_OK=1; git_commit_all "loop($TASK_ID): Versuch $VERSUCH [wip]" || WIP_OK=0
 
   # --- Fehlversuch-Prüfkette (fail-closed) ---
-  QUELLE=""; TEXT=""
+  QUELLE=""; TEXT=""; BLOCKER=0
 
   if [ "$TIMEOUT_HIT" -eq 1 ]; then
     QUELLE="runner"; TEXT="Agent-Timeout nach $TIMEOUT_MIN Minuten — Prozess beendet."
@@ -583,6 +588,11 @@ EOF
     STATUS_JETZT=$(task_status "$TASK_ID")
     if [ "$STATUS_JETZT" != "done" ]; then
       QUELLE="runner"; TEXT="Task wurde nicht abgeschlossen (Status ist '$STATUS_JETZT' statt 'done'). Entweder Blocker oder Abbruch — siehe loop/state/worker-output.log (Fehlerausgabe: worker-output.log.err)."
+      # PROMPT.md, Regel 10: Mit einer neuen **Blocker:**-Notiz gibt der Worker die
+      # Task ab. Derselbe Auftrag scheiterte wieder — sie geht sofort an den Menschen.
+      if [ "$(blocker_zahl "$TASK_ID")" -gt "$BLOCKER_VORHER" ]; then
+        BLOCKER=1; TEXT="Der Worker hat einen Blocker gemeldet (siehe **Blocker:** im Task-Block). Kein neuer Versuch."
+      fi
       LOG_ENDE=$(log_ende "$STATE_DIR/worker-output.log")
       [ -n "$LOG_ENDE" ] && TEXT="$TEXT
 Letzte Ausgabe des Agenten:
@@ -650,9 +660,12 @@ $LOG_ENDE"
     echo "  -> ERFOLG: Gates grün, $V_TEXT — verifiziert bei $(kurz "$HEAD_SHA")"
   else
     add_feedback "$TASK_ID" "$VERSUCH" "$QUELLE" "$TEXT"
-    ATTEMPTS=$(liste_ohne "$ATTEMPTS" "$TASK_ID"); ATTEMPTS="$ATTEMPTS${ATTEMPTS:+ }$TASK_ID=$VERSUCH"; save_attempts
+    # Ein Blocker verbraucht das ganze Versuchsbudget: Nach dem Wiederöffnen durch
+    # den Menschen beginnt die Task wie nach jeder Eskalation von vorn.
+    ZAEHLER="$VERSUCH"; [ "$BLOCKER" -eq 1 ] && ZAEHLER="$MAX_ATTEMPTS"
+    ATTEMPTS=$(liste_ohne "$ATTEMPTS" "$TASK_ID"); ATTEMPTS="$ATTEMPTS${ATTEMPTS:+ }$TASK_ID=$ZAEHLER"; save_attempts
     KOPF_EIGEN=$(kopf_von "$KOPF_VORHER" "$TASK_ID")
-    if [ "$VERSUCH" -ge "$MAX_ATTEMPTS" ]; then
+    if [ "$ZAEHLER" -ge "$MAX_ATTEMPTS" ]; then
       set_status "$TASK_ID" "escalated" "$KOPF_EIGEN"
       HEAD_SHA=$(g rev-parse HEAD)
       printf '%s' "$HEAD_SHA" > "$STATE_DIR/last-verified-sha"

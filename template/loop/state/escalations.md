@@ -1,6 +1,7 @@
 # Eskalationen
 
-Hier landen Tasks, die `maxAttemptsPerTask` Fehlversuche erreicht haben.
+Hier landen Tasks, die `maxAttemptsPerTask` Fehlversuche erreicht haben oder zu
+denen der Worker einen Blocker gemeldet hat (`**Blocker:**` im Task-Block).
 **Das ist deine Inbox als Entwickler** — alles andere hat der Loop selbst erledigt.
 
 Pro Eintrag: Zeitstempel, Quelle des letzten Fehlschlags, Commit-Bereich der nicht

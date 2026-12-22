@@ -24,7 +24,9 @@ This release adds the overview page and then hardens the whole toolkit after a f
 
 - **Per-task diff base** (`loop/state/task-base.txt`) instead of "since the last verified commit": the verifier sees all attempts of a task, even across runs, but no commits a human made in between (those used to fail the next task for scope violations).
 - **Re-opening an escalated task gives it a fresh attempt budget** (previously exactly one more attempt, shown as "attempt 4/3").
+- **A blocker reported by the worker escalates at once.** The prompt tells the worker to set the task back to `open`, add a `**Blocker:**` note and stop; the runner used to answer with up to two more full attempts on the same task — paid runs that could only fail again, because nothing about the blocker had changed. Covered by the demo with `MOCK_BLOCKER=1`.
 - Feedback keeps the first 800 and the last 3200 characters of long output — test runners report the actual failure last.
+- The stop hook says when it shows only the last 1500 bytes of the gate output. Without that note the agent took the excerpt for the whole output and could miss earlier failures.
 - `verifierEnabled` must be `true` or `false` (any case); `"yes"` or `"True"` in the Bash runner used to disable the verifier silently. The numeric limits must be whole numbers ≥ 1 (`2.5` disabled the iteration limit in Bash).
 - The Bash runner requires `timeout` or `gtimeout` and refuses to start without one (previously it ran without any time limit on stock macOS).
 - `VERDICT: PASSED_WITH_CONCERNS` no longer counts as PASS (word boundary); a UTF-16 verdict is read correctly by the Bash runner too.

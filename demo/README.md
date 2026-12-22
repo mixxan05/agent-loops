@@ -58,6 +58,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1
 Remove-Item Env:MOCK_NO_VERDICT
 ```
 
+## Blocker-Test
+
+`MOCK_BLOCKER=1` lässt den Mock-Worker bei T-001 einen Blocker melden. Der Runner
+muss die Task sofort eskalieren, statt denselben Auftrag noch zweimal zu starten:
+
+```powershell
+.\demo\setup-demo.ps1 -Force          # frisches Backlog
+.\demo-run\loop\loop-on.cmd           # Schalter wieder AN
+$env:MOCK_BLOCKER = "1"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo-run\loop\run-loop.ps1 -ProjectDir .\demo-run
+# Erwartung: 6 Iterationen, T-001 eskaliert nach Versuch 1/3 (T-002 und T-003 wie im normalen Lauf)
+Remove-Item Env:MOCK_BLOCKER
+```
+
 **Voraussetzung:** Die Demo läuft nur unter Windows — `setup-demo.ps1`,
 `install.ps1` und `run-loop.ps1` rufen `cmd.exe` auf, und das Preset `mock`
 startet Windows PowerShell (`powershell`); ein unter macOS/Linux installiertes

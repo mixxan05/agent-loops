@@ -58,7 +58,7 @@ flowchart TD
     D --> E{Independent verifier agent<br/>tries to REFUTE correctness<br/>VERDICT: PASS / FAIL}
     E -- PASS --> G[Task verified ✓<br/>log to done.md, advance SHA]
     E -- FAIL / missing verdict --> F
-    F --> H{3 failed attempts?}
+    F --> H{3 failed attempts<br/>or a reported blocker?}
     H -- no --> A
     H -- yes --> I[Escalate to human:<br/>loop/state/escalations.md]
     G --> A
@@ -180,7 +180,7 @@ Placeholders available in command templates: `{PROMPT_FILE}`, `{PROJECT_DIR}`, `
 | Field | Default | Meaning |
 |---|---|---|
 | `agent` | `claude-code` | Active preset from `agents` |
-| `maxAttemptsPerTask` | `3` | Failed attempts before a task escalates |
+| `maxAttemptsPerTask` | `3` | Failed attempts before a task escalates. A `**Blocker:**` note from the worker escalates it at once |
 | `maxIterationsPerRun` | `20` | Hard cap per runner invocation (runaway protection) |
 | `agentTimeoutMinutes` | `30` | Per-call timeout; a hung CLI is killed and counted as a failed attempt. The Bash runner needs `timeout` or `gtimeout` for it and refuses to start without one |
 | `verifierEnabled` | `true` | Adversarial AI review after green gates — strictly `true` or `false`; anything else is rejected (exit 5) instead of silently disabling the verifier |
